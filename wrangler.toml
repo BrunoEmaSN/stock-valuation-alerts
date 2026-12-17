@@ -1,0 +1,15 @@
+name = "alertas-cripto"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+[observability]
+enabled = true
+
+[vars]
+DATA_PROVIDERS = "bybit,okx"
+PROBE_SYMBOL = "BTC-USDT-PERP"
+
+# FASE 1 (diagnóstico): corre el probe una vez por hora, al minuto 7.
+# Sacar este trigger cuando la fase 1 esté validada.
+[triggers]
+crons = ["7 * * * *"]
