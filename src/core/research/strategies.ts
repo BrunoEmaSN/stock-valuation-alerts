@@ -1,4 +1,5 @@
 import { ema } from '../indicators/ma';
+import { breaksAdverse, breaksFavorable } from '../trend/channel';
 import type { Candle, Side } from '../types';
 import type { SeriesAux, SeriesSignal, SeriesStrategy } from './series';
 
@@ -49,33 +50,15 @@ export interface TrendRule {
  * Stop inicial a `stopAtr` × ATR. Parámetros por convención, no ajustados.
  */
 export function donchian(candles: readonly Candle[], o: { entry: number; exit: number; stopAtr: number; longOnly?: boolean }): TrendRule {
-  const hi = (i: number, n: number) => {
-    let m = Number.NEGATIVE_INFINITY;
-    for (let k = i - n; k < i; k++) m = Math.max(m, (candles[k] as Candle).h);
-    return m;
-  };
-  const lo = (i: number, n: number) => {
-    let m = Number.POSITIVE_INFINITY;
-    for (let k = i - n; k < i; k++) m = Math.min(m, (candles[k] as Candle).l);
-    return m;
-  };
+  const sides: Side[] = o.longOnly ? ['long'] : ['long', 'short'];
   return {
     strategy: (i, aux: SeriesAux): SeriesSignal | undefined => {
-      if (i < o.entry) return undefined;
       const a = aux.atr[i] ?? Number.NaN;
       if (!Number.isFinite(a) || a <= 0) return undefined;
-      const c = (candles[i] as Candle).c;
-      if (c > hi(i, o.entry)) return { side: 'long', stopDist: o.stopAtr * a };
-      if (!o.longOnly && c < lo(i, o.entry)) return { side: 'short', stopDist: o.stopAtr * a };
+      for (const side of sides) if (breaksFavorable(candles, i, o.entry, side)) return { side, stopDist: o.stopAtr * a };
       return undefined;
     },
-    exitRule: (i, side) => {
-      if (i < o.exit) return undefined;
-      const c = (candles[i] as Candle).c;
-      if (side === 'long' && c < lo(i, o.exit)) return 'donchian';
-      if (side === 'short' && c > hi(i, o.exit)) return 'donchian';
-      return undefined;
-    },
+    exitRule: (i, side) => (breaksAdverse(candles, i, o.exit, side) ? 'donchian' : undefined),
   };
 }
 

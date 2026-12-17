@@ -139,6 +139,7 @@ npm run experiment -- minr         # R mínimo: ATR vs costo, en muestra / fuera
 npm run experiment -- weekly       # dirección diaria vs semanal
 ```
 ```bash
+npm run trend                  # señales de tendencia diaria ahora (Donchian 55/20, stop 2 ATR), con niveles de mañana
 npm run research -- baseline   # ¿la dirección diaria aporta algo? entradas al azar a favor / en contra
 npm run research -- trend      # seguimiento de tendencia clásico (Donchian, cruce de EMAs), diario
 npm run research -- robust     # intenta romper el resultado: por año, parámetros vecinos, costos, concentración, nulo, bootstrap

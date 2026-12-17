@@ -12,7 +12,8 @@
     "inspect": "tsx tools/inspect.ts",
     "backtest": "tsx tools/backtest.ts",
     "experiment": "tsx tools/experiment.ts",
-    "research": "tsx tools/research.ts"
+    "research": "tsx tools/research.ts",
+    "trend": "tsx tools/trend.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

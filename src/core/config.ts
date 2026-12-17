@@ -47,6 +47,20 @@ export interface RulesConfig {
       skipFirstBreak: boolean;
     };
   };
+  /** Seguimiento de tendencia diario (ruptura de canal de Donchian). Parámetros por CONVENCIÓN (sistema 2 de las "tortugas"), no ajustados. */
+  trend: {
+    atrPeriod: number;
+    /** entrada: el cierre supera el máximo (o rompe el mínimo) de las N velas diarias anteriores */
+    entryPeriod: number;
+    /** salida: el cierre rompe el mínimo (o supera el máximo) de las N velas diarias anteriores */
+    exitPeriod: number;
+    /** stop inicial = stopAtr × ATR diario (esa distancia es 1R) */
+    stopAtr: number;
+    /** no operar en corto */
+    longOnly: boolean;
+    /** velas diarias mínimas para evaluar */
+    minCandles: number;
+  };
   filters: {
     /** operar solo dentro de la ventana horaria (hora UTC; se evalúa con la hora de CIERRE de la vela que decide) */
     sessionEnabled: boolean;
@@ -110,6 +124,14 @@ export const DEFAULT_CONFIG: RulesConfig = {
     structurePivotSide: 2,
     structureWindow: 12,
     breakout: { enabled: true, skipFirstBreak: true },
+  },
+  trend: {
+    atrPeriod: 14,
+    entryPeriod: 55,
+    exitPeriod: 20,
+    stopAtr: 2,
+    longOnly: false,
+    minCandles: 80,
   },
   filters: {
     sessionEnabled: true,

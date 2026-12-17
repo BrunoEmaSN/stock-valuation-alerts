@@ -33,6 +33,7 @@ npm run inspect -- ETH-USDT-PERP --provider okx --set zone.swingAtrMult=2
 npm run backtest            # backtest sobre el último año de Bybit (baja y cachea en data/, escribe out/*.csv)
 npm run experiment -- minr     # experimentos multi-símbolo (usa data/ congelada; `download` la baja)
 npm run research -- trend       # ideas con evidencia pública (baseline | trend | robust), datos congelados
+npm run trend                  # señales de tendencia diaria AHORA (datos reales de Bybit; --long-only, --risk 50, --set trend.entryPeriod=20)
 npm run backtest -- --direction-tf 1w --set direction.minCandles=70   # dirección semanal
 npm run backtest -- --from 2025-06-01 --to 2026-06-01 --split 0.7 --fee-bps 5.5 --slip-bps 2
 npx wrangler deploy --dry-run --outdir /tmp/wr-out   # verifica que el bundle del Worker compila
@@ -42,7 +43,7 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · filters · pipeline · trade · config · candles · mirror · types
+src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · trend/ (channel, trend) · filters · pipeline · trade · config · candles · mirror · types
 src/ports/     contratos: MarketDataPort, NotifierPort (+ ProviderError)
 src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram
 src/app/       orquestación: probe, auth, inspect, backtest (informe)
