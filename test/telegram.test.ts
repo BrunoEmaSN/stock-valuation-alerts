@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryState } from '../src/adapters/state/memory';
 import { TelegramNotifier, escapeHtml } from '../src/adapters/notify/telegram';
 import { callbackData, formatEntryAlert, formatExitAlert, parseCallbackData, signalId } from '../src/app/alerts';
 import { handleUpdate, isAllowedUpdate, parseUpdate, processWebhook, type HandlerDeps } from '../src/app/telegram';
@@ -6,7 +7,6 @@ import { DEFAULT_CONFIG } from '../src/core/config';
 import type { Candle } from '../src/core/types';
 import { evaluateTrendEntry, planTrend } from '../src/core/trend/trend';
 import type { NotifierPort } from '../src/ports/notify';
-import type { Decision, StatePort, StateStatus } from '../src/ports/state';
 import { DAY } from './series';
 
 const ME = '4242';
@@ -23,31 +23,19 @@ function fakeNotifier() {
   return { n, sent, answers, cleared };
 }
 
-function memState() {
-  let paused = false;
-  const dec = new Map<string, Decision>();
-  let last: string | undefined;
-  const s: StatePort = {
-    isPaused: async () => paused,
-    setPaused: async (p) => void (paused = p),
-    recordDecision: async (id, d) => {
-      const previous = dec.get(id);
-      dec.set(id, d);
-      last = id;
-      return previous ? { previous } : {};
-    },
-    status: async (): Promise<StateStatus> => ({ paused, decisions: dec.size, ...(last ? { lastSignalId: last, lastDecision: dec.get(last) as Decision } : {}) }),
-  };
-  return { s, dec };
+/** Siembra una señal para que los botones tengan a qué referirse (si no existe, el estado responde `unknown`). */
+async function seed(st: MemoryState, id: string): Promise<void> {
+  const [symbol, t] = id.split(':') as [string, string];
+  await st.insertSignal({ id, symbol, side: 'long', candleT: Number(t) || 1, entry: 100, stop: 90, r: 10, rulesVersion: 'r1-test', createdAt: 0 });
 }
 
 const msg = (text: string, from = Number(ME), type = 'private') => ({ update_id: 1, message: { message_id: 10, from: { id: from }, chat: { id: from, type }, text } });
 const press = (data: string, from = Number(ME), type = 'private') => ({ update_id: 2, callback_query: { id: 'cb1', from: { id: from }, data, message: { message_id: 77, chat: { id: from, type } } } });
 
-function deps(): HandlerDeps & { f: ReturnType<typeof fakeNotifier>; st: ReturnType<typeof memState> } {
+function deps(): HandlerDeps & { f: ReturnType<typeof fakeNotifier>; st: MemoryState } {
   const f = fakeNotifier();
-  const st = memState();
-  return { notifier: f.n, state: st.s, allowedUserId: ME, now: 1, f, st };
+  const st = new MemoryState();
+  return { notifier: f.n, state: st, allowedUserId: ME, now: 1, f, st };
 }
 const run = (u: unknown, d: HandlerDeps) => {
   const p = parseUpdate(u);
@@ -72,8 +60,8 @@ describe('autorización', () => {
     await run(press('a:L:BTC-USDT-PERP:1', 999), d);
     expect(d.f.sent).toEqual([]);
     expect(d.f.answers).toEqual([]);
-    expect(await d.st.s.isPaused()).toBe(false);
-    expect(d.st.dec.size).toBe(0);
+    expect(await d.st.isPaused()).toBe(false);
+    expect((await d.st.status()).decisions).toBe(0);
   });
   it('parseUpdate descarta basura sin lanzar', () => {
     expect(parseUpdate(null)).toBeUndefined();
@@ -86,19 +74,20 @@ describe('comandos', () => {
   it('/pausa y /reanudar cambian el estado y confirman', async () => {
     const d = deps();
     await run(msg('/pausa'), d);
-    expect(await d.st.s.isPaused()).toBe(true);
+    expect(await d.st.isPaused()).toBe(true);
     await run(msg('/reanudar'), d);
-    expect(await d.st.s.isPaused()).toBe(false);
+    expect(await d.st.isPaused()).toBe(false);
     expect(d.f.sent).toHaveLength(2);
   });
   it('/estado refleja pausa y última decisión; acepta /estado@NombreBot y mayúsculas', async () => {
     const d = deps();
     await run(msg('/pausa'), d);
+    await seed(d.st, 'BTC-USDT-PERP:5');
     await run(press(callbackData('long', 'BTC-USDT-PERP:5')), d);
     await run(msg('/ESTADO@mi_bot'), d);
     const t = d.f.sent[d.f.sent.length - 1]!.text;
     expect(t).toContain('en pausa');
-    expect(t).toContain('Decisiones registradas: 1');
+    expect(t).toContain('decisiones registradas: 1');
     expect(t).toContain('Entrada long');
     expect(t).toContain('BTC-USDT-PERP:5');
   });
@@ -114,31 +103,40 @@ describe('comandos', () => {
 describe('botones', () => {
   it('registra la decisión, responde y saca los botones del mensaje', async () => {
     const d = deps();
+    await seed(d.st, 'ETH-USDT-PERP:9');
     await run(press(callbackData('short', 'ETH-USDT-PERP:9')), d);
-    expect(d.st.dec.get('ETH-USDT-PERP:9')).toBe('short');
+    expect((await d.st.getSignal('ETH-USDT-PERP:9'))?.decision).toBe('short');
     expect(d.f.answers[0]).toEqual({ id: 'cb1', text: 'Entrada short' });
     expect(d.f.cleared).toEqual([[Number(ME), 77]]);
   });
   it('doble toque: idempotente y avisa; cambiar de decisión lo dice', async () => {
     const d = deps();
+    await seed(d.st, 'X:1');
     await run(press(callbackData('long', 'X:1')), d);
     await run(press(callbackData('long', 'X:1')), d);
     expect(d.f.answers[1]!.text).toBe('Ya estaba registrado');
     await run(press(callbackData('none', 'X:1')), d);
     expect(d.f.answers[2]!.text).toContain('antes: Entrada long');
-    expect(d.st.dec.size).toBe(1);
+    expect((await d.st.status()).decisions).toBe(1);
+  });
+  it('señal inexistente: lo dice y no inventa un registro', async () => {
+    const d = deps();
+    await run(press(callbackData('long', 'FANTASMA:9')), d);
+    expect(d.f.answers[0]!.text).toBe('Esa señal ya no existe');
+    expect((await d.st.status()).decisions).toBe(0);
   });
   it('botón desconocido: lo dice y no registra nada', async () => {
     const d = deps();
     await run(press('zzz'), d);
     expect(d.f.answers[0]!.text).toBe('Botón no reconocido');
-    expect(d.st.dec.size).toBe(0);
+    expect((await d.st.status()).decisions).toBe(0);
   });
   it('si no se pueden sacar los botones, la decisión igual queda registrada', async () => {
     const d = deps();
     d.notifier.clearButtons = async () => { throw new Error('mensaje viejo'); };
+    await seed(d.st, 'X:2');
     await run(press(callbackData('closed', 'X:2')), d);
-    expect(d.st.dec.get('X:2')).toBe('closed');
+    expect((await d.st.getSignal('X:2'))?.closedAt).toBe(1);
   });
   it('callbackData <-> parseCallbackData ida y vuelta, y rechaza formatos ajenos', () => {
     for (const dc of ['long', 'short', 'none', 'closed'] as const) expect(parseCallbackData(callbackData(dc, 'BTC-USDT-PERP:123'))).toEqual({ decision: dc, signalId: 'BTC-USDT-PERP:123' });
@@ -159,7 +157,7 @@ describe('webhook', () => {
     for (const h of [{} as Record<string, string>, { 'x-telegram-bot-api-secret-token': 'otro' }, { 'x-telegram-bot-api-secret-token': '' }]) {
       expect((await processWebhook(req(msg('/pausa'), h), d)).status).toBe(401);
     }
-    expect(await d.st.s.isPaused()).toBe(false);
+    expect(await d.st.isPaused()).toBe(false);
   });
   it('sin secreto configurado: nadie pasa, ni con header vacío', async () => {
     const d = { ...wd(), secret: undefined };
@@ -168,7 +166,7 @@ describe('webhook', () => {
   it('con secreto correcto procesa y responde 200', async () => {
     const d = wd();
     expect((await processWebhook(req(msg('/pausa'), { 'x-telegram-bot-api-secret-token': SECRET }), d)).status).toBe(200);
-    expect(await d.st.s.isPaused()).toBe(true);
+    expect(await d.st.isPaused()).toBe(true);
   });
   it('método distinto de POST: 405', async () => {
     expect((await processWebhook(req(null, {}, 'GET'), wd())).status).toBe(405);
@@ -182,7 +180,7 @@ describe('webhook', () => {
   });
   it('si el estado falla: 200, no se cae, y avisa al usuario autorizado sin detalles internos', async () => {
     const d = wd();
-    d.state = { ...d.st.s, setPaused: async () => { throw new Error('boom secreto-interno'); } };
+    d.state = Object.assign(Object.create(d.st) as MemoryState, { setPaused: async () => { throw new Error('boom secreto-interno'); } });
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const r = await processWebhook(req(msg('/pausa'), { 'x-telegram-bot-api-secret-token': SECRET }), d);
     spy.mockRestore();
@@ -230,10 +228,10 @@ describe('mensajes de aviso', () => {
     expect(parseCallbackData(a.buttons[0]![0]!.data)?.decision).toBe('short');
   });
   it('salida: motivo escapado y botón "Cerré"', () => {
-    const a = formatExitAlert('SOL-USDT-PERP', 5, 'long', { exit: true, level: 1, reason: 'cierre <1 & más' });
+    const a = formatExitAlert('SOL-USDT-PERP', 'SOL-USDT-PERP:5', 'long', { exit: true, level: 1, reason: 'cierre <1 & más' });
     expect(a.text).toContain('SALIDA LONG SOL');
     expect(a.text).toContain('cierre &lt;1 &amp; más');
-    expect(parseCallbackData(a.buttons[0]![0]!.data)?.decision).toBe('closed');
+    expect(parseCallbackData(a.buttons[0]![0]!.data)).toEqual({ decision: 'closed', signalId: 'SOL-USDT-PERP:5' }); // cierra la señal de ENTRADA
   });
 });
 

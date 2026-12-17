@@ -54,8 +54,8 @@ export function formatEntryAlert(symbol: string, candleT: number, plan: TrendPla
 }
 
 /** Aviso de SALIDA de una posición abierta (el cierre rompió el canal de salida). */
-export function formatExitAlert(symbol: string, candleT: number, side: 'long' | 'short', exit: TrendExit): Alert {
-  const id = signalId(symbol, candleT);
+export function formatExitAlert(symbol: string, entrySignalId: string, side: 'long' | 'short', exit: TrendExit): Alert {
+  const id = entrySignalId; // "Cerré" cierra la posición que abrió ESA señal de entrada
   return {
     text: [`<b>🔔 SALIDA ${side === 'long' ? 'LONG' : 'SHORT'} ${escapeHtml(base(symbol))}</b>`, escapeHtml(exit.reason), '', 'Si seguís adentro, es la señal de cerrar.'].join('\n'),
     buttons: [[{ text: '✅ Cerré', data: callbackData('closed', id) }]],

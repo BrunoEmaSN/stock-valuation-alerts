@@ -44,10 +44,10 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · trend/ (channel, trend) · filters · pipeline · trade · config · candles · mirror · types
+src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · trend/ (channel, trend, episode) · filters · pipeline · trade · config · candles · mirror · types
 src/ports/     contratos: MarketDataPort, NotifierPort, StatePort (+ ProviderError)
-src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram
-src/app/       orquestación: probe, auth, inspect, backtest (informe)
+src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram · state/{d1,memory}
+src/app/       orquestación: probe, auth, inspect, backtest (informe) · trend · alerts · telegram · daily (cron diario)
 src/index.ts   handlers del Worker (fetch + scheduled)
 test/          unit + contrato + límites + escenarios sintéticos (series.ts, scenario.ts)
 tools/         scripts de CLI (inspect, backtest, record-fixtures)

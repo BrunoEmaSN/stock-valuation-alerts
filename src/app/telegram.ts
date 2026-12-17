@@ -46,8 +46,8 @@ const DECISION_TEXT: Record<Decision, string> = { long: 'Entrada long', short: '
 const HELP = [
   '<b>Comandos</b>',
   '/estado — pausa y última decisión',
-  '/pausa — deja de enviar avisos',
-  '/reanudar — vuelve a enviar avisos',
+  '/pausa — deja de avisar ENTRADAS nuevas (las salidas de tus posiciones abiertas siguen avisando)',
+  '/reanudar — vuelve a avisar entradas',
   '/ayuda — este mensaje',
 ].join('\n');
 
@@ -66,8 +66,10 @@ export async function handleUpdate(update: TelegramUpdate, d: HandlerDeps): Prom
   if (cb) {
     const parsed = cb.data ? parseCallbackData(cb.data) : undefined;
     if (!parsed) return void (await d.notifier.answerCallback(cb.id, 'Botón no reconocido'));
-    const { previous } = await d.state.recordDecision(parsed.signalId, parsed.decision, d.now);
-    if (previous === parsed.decision) {
+    const { previous, unknown } = await d.state.recordDecision(parsed.signalId, parsed.decision, d.now);
+    if (unknown) {
+      await d.notifier.answerCallback(cb.id, 'Esa señal ya no existe');
+    } else if (previous === parsed.decision) {
       await d.notifier.answerCallback(cb.id, 'Ya estaba registrado');
     } else {
       await d.notifier.answerCallback(cb.id, previous ? `${DECISION_TEXT[parsed.decision]} (antes: ${DECISION_TEXT[previous]})` : DECISION_TEXT[parsed.decision]);
@@ -86,7 +88,8 @@ export async function handleUpdate(update: TelegramUpdate, d: HandlerDeps): Prom
       await d.notifier.send(
         [
           `Avisos: <b>${s.paused ? '⏸ en pausa' : '▶️ activos'}</b>`,
-          `Decisiones registradas: ${s.decisions}`,
+          `Posiciones abiertas: ${s.openPositions} · decisiones registradas: ${s.decisions}`,
+          s.lastDailyT ? `Última evaluación diaria completa: vela ${new Date(s.lastDailyT).toISOString().slice(0, 10)}` : 'Todavía no hubo una evaluación diaria completa.',
           s.lastSignalId && s.lastDecision ? `Última: ${DECISION_TEXT[s.lastDecision]} · <code>${escapeHtml(s.lastSignalId)}</code>` : 'Todavía no registraste ninguna.',
         ].join('\n'),
       );
