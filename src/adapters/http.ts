@@ -1,4 +1,4 @@
-import { ProviderError } from '../../ports/market';
+import { ProviderError } from '../ports/errors';
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 

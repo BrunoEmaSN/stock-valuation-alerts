@@ -6,11 +6,5 @@
 TELEGRAM_TOKEN=
 TELEGRAM_CHAT_ID=
 
-# id numérico del único usuario autorizado a usar el bot (te lo da @userinfobot)
-TELEGRAM_ALLOWED_USER_ID=
-
-# secret_token del webhook de Telegram: 16-256 caracteres [A-Za-z0-9_-]
-TELEGRAM_WEBHOOK_SECRET=
-
-# Bearer token para el endpoint /probe
+# Bearer token de los endpoints de diagnóstico (/health)
 PROBE_TOKEN=
