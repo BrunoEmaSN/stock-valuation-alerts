@@ -3,3 +3,6 @@ node_modules
 .wrangler
 dist
 *.zip
+
+# Memoria local de Claude Code (datos personales; el repo es público)
+MEMORY.md
