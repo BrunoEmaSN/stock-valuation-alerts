@@ -14,6 +14,10 @@ PROBE_SYMBOL = "BTC-USDT-PERP"
 TREND_SYMBOLS = "BTC-USDT-PERP,ETH-USDT-PERP,SOL-USDT-PERP,XRP-USDT-PERP,DOGE-USDT-PERP,BNB-USDT-PERP"
 TREND_RISK_USDT = "100"
 
+# Valuación de acciones (¿cara o barata?): corre en el MISMO cron (00:05 UTC, después del cierre de Wall Street).
+# Las fichas las sube GitHub Actions (.github/workflows/valuation-fundamentals.yml) a /valuation/snapshots con el secreto
+# VALUATION_TOKEN (`npx wrangler secret put VALUATION_TOKEN`). La lista de acciones está en config/valuation.json.
+
 # Evaluación diaria. El día cierra a las 00:00 UTC; 00:05 evalúa y 00:35 / 01:05 son REINTENTOS por si el exchange
 # demora o falla (la evaluación es idempotente: una corrida completa hace que las siguientes no hagan nada).
 [triggers]

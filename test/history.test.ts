@@ -97,3 +97,103 @@ describe('parseBybit — errores', () => {
     expect(() => parseBybit({ hola: 1 })).toThrowError(expect.objectContaining({ kind: 'parse' }));
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// toMs, funding e instrumentos
+// ---------------------------------------------------------------------------------------------------------------------
+import { fetchBybitFunding, fetchBybitInstruments, parseFunding } from '../src/adapters/market/history';
+
+describe('fetchBybitHistory con toMs (contratos dados de baja)', () => {
+  it('pide hasta toMs y no hasta "ahora"', async () => {
+    const { fetchFn, ends } = fakeApi(100);
+    const lastAlive = all[10] as number;
+    const r = await fetchBybitHistory('BTC-USDT-PERP', '15m', T0, T0 + 1000 * STEP, { fetchFn, sleep, toMs: lastAlive });
+    expect(ends[0]).toBe(lastAlive);
+    expect(r.map((c) => c.t)).toEqual(all.slice(0, 11));
+  });
+});
+
+const FT0 = 1_700_000_000_000;
+const H8 = 8 * 3_600_000;
+const events = Array.from({ length: 450 }, (_, i) => FT0 + i * H8);
+const fundingRow = (t: number, i: number) => ({ fundingRate: (0.0001 * (1 + (i % 3))).toFixed(8), fundingRateTimestamp: String(t), symbol: 'X' });
+
+/** API de funding falsa: respeta endTime y limit (máx. 200), más nuevos primero. */
+function fakeFunding(): { fetchFn: FetchFn; ends: number[] } {
+  const ends: number[] = [];
+  const fetchFn: FetchFn = async (url) => {
+    const q = new URL(url).searchParams;
+    const end = Number(q.get('endTime'));
+    ends.push(end);
+    const list = events
+      .map((t, i) => ({ t, i }))
+      .filter((e) => e.t <= end)
+      .reverse()
+      .slice(0, Math.min(Number(q.get('limit')), 200))
+      .map((e) => fundingRow(e.t, e.i));
+    return new Response(JSON.stringify({ retCode: 0, result: { list } }), { status: 200 });
+  };
+  return { fetchFn, ends };
+}
+
+describe('fetchBybitFunding', () => {
+  it('pagina hacia atrás y devuelve todos los eventos pedidos, ascendentes y sin duplicados', async () => {
+    const { fetchFn, ends } = fakeFunding();
+    const r = await fetchBybitFunding('BTC-USDT-PERP', events[0] as number, events[449] as number, { fetchFn, sleep });
+    expect(r.map((e) => e.t)).toEqual(events);
+    expect(ends.length).toBe(3); // 200 + 200 + 50
+    expect(r[0]).toEqual({ t: events[0], rate: 0.0001 });
+  });
+  it('respeta el rango: no devuelve eventos fuera de [from, to]', async () => {
+    const { fetchFn } = fakeFunding();
+    const r = await fetchBybitFunding('BTC-USDT-PERP', events[100] as number, events[300] as number, { fetchFn, sleep });
+    expect(r[0]!.t).toBe(events[100]);
+    expect(r[r.length - 1]!.t).toBe(events[300]);
+    expect(r).toHaveLength(201);
+  });
+  it('sin eventos: devuelve vacío', async () => {
+    const fetchFn: FetchFn = async () => new Response(JSON.stringify({ retCode: 0, result: { list: [] } }), { status: 200 });
+    expect(await fetchBybitFunding('BTC-USDT-PERP', 0, 10, { fetchFn, sleep })).toEqual([]);
+  });
+  it('reintenta ante rate limit y falla con el motivo correcto si no cede', async () => {
+    const limited = async () => new Response(JSON.stringify({ retCode: 10006, result: {} }), { status: 200 });
+    await expect(fetchBybitFunding('BTC-USDT-PERP', 0, 10, { fetchFn: limited, sleep, rateLimitRetries: 1 })).rejects.toMatchObject({ kind: 'rate_limited' });
+  });
+  it('un spot no tiene funding', async () => {
+    await expect(fetchBybitFunding('BTC-USDT-SPOT', 0, 10, { sleep })).rejects.toMatchObject({ kind: 'unsupported' });
+  });
+  it('la paginación que no avanza corta con error en vez de colgarse', async () => {
+    const fetchFn: FetchFn = async () => new Response(JSON.stringify({ retCode: 0, result: { list: [fundingRow(5000, 0)] } }), { status: 200 });
+    await expect(fetchBybitFunding('BTC-USDT-PERP', 0, 5000, { fetchFn, sleep })).rejects.toMatchObject({ kind: 'parse' });
+  });
+  it('parseFunding: rechaza formas inesperadas y descarta filas no numéricas', () => {
+    expect(() => parseFunding({ retCode: 0, result: { list: 'no' } })).toThrow(ProviderError);
+    expect(() => parseFunding({ retCode: 10001, retMsg: 'x', result: {} })).toThrow(ProviderError);
+    expect(parseFunding({ retCode: 0, result: { list: [{ fundingRate: 'abc', fundingRateTimestamp: '1' }, { fundingRate: '0.0001', fundingRateTimestamp: '2' }] } })).toEqual([{ t: 2, rate: 0.0001 }]);
+  });
+});
+
+describe('fetchBybitInstruments', () => {
+  const inst = (symbol: string, o: Record<string, string> = {}) => ({ symbol: `${symbol}USDT`, baseCoin: symbol, quoteCoin: 'USDT', contractType: 'LinearPerpetual', status: 'Trading', launchTime: '1600000000000', deliveryTime: '0', ...o });
+  const respond = (list: unknown[], cursor = '') => new Response(JSON.stringify({ retCode: 0, result: { list, nextPageCursor: cursor } }), { status: 200 });
+
+  it('junta Trading y Closed, pagina con cursor y descarta lo que no es perpetuo USDT', async () => {
+    const urls: string[] = [];
+    const fetchFn: FetchFn = async (url) => {
+      urls.push(url);
+      const q = new URL(url).searchParams;
+      if (q.get('status') === 'Trading') return respond([inst('BTC'), inst('ETH', { contractType: 'LinearFutures' }), inst('XRP', { quoteCoin: 'USDC' })]);
+      if (!q.get('cursor')) return respond([inst('LUNA', { status: 'Closed', deliveryTime: '1652000000000' })], 'CUR%3D1');
+      return respond([inst('FTT', { status: 'Closed', deliveryTime: '1668000000000' }), inst('ZZZ', { status: 'PendingOpen' })]);
+    };
+    const r = await fetchBybitInstruments({ fetchFn, sleep });
+    expect(r.map((x) => `${x.symbol}:${x.status}`)).toEqual(['BTC-USDT-PERP:Trading', 'LUNA-USDT-PERP:Closed', 'FTT-USDT-PERP:Closed']);
+    expect(r[1]).toMatchObject({ launchMs: 1_600_000_000_000, deliveryMs: 1_652_000_000_000 });
+    expect(r[0]!.deliveryMs).toBe(0);
+    expect(urls.some((u) => u.includes('cursor=CUR%253D1'))).toBe(true); // el cursor viaja codificado una sola vez por URLSearchParams
+  });
+  it('símbolos con prefijo numérico (1000PEPE) quedan bien formados', async () => {
+    const fetchFn: FetchFn = async (url) => (new URL(url).searchParams.get('status') === 'Trading' ? respond([inst('1000PEPE')]) : respond([]));
+    expect((await fetchBybitInstruments({ fetchFn, sleep }))[0]!.symbol).toBe('1000PEPE-USDT-PERP');
+  });
+});

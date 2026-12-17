@@ -6,6 +6,10 @@ import { D1State } from './adapters/state/d1';
 import { runDaily } from './app/daily';
 import { DEFAULT_CONFIG } from './core/config';
 import { fetchTrace, formatProbe, probeProviders, type ProbeResult } from './app/probe';
+import { D1ValuationStore } from './adapters/state/valuation';
+import { fetchQuote, fetchTenYearYield } from './adapters/quotes/yahoo';
+import { handleSnapshotUpload, runValuation, type ValuationDeps } from './app/valuation';
+import { DEFAULT_VALUATION } from './core/config';
 
 export interface Env {
   TELEGRAM_TOKEN: string;
@@ -23,6 +27,21 @@ export interface Env {
   TREND_RISK_USDT?: string;
   DATA_PROVIDERS?: string;
   PROBE_SYMBOL?: string;
+  /** token con el que GitHub Actions sube las fichas de valuación (`wrangler secret put VALUATION_TOKEN`) */
+  VALUATION_TOKEN?: string;
+}
+
+/** Dependencias de la valuación de acciones (precios de Yahoo; fichas y categorías en D1). */
+function valuationDeps(env: Env, now: number, lastAttempt: boolean, forceSummary = false): ValuationDeps {
+  return {
+    store: new D1ValuationStore(env.DB),
+    notifier: new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID),
+    quotes: { price: async (t) => (await fetchQuote(t, '5d')).price, tenYear: () => fetchTenYearYield() },
+    cfg: DEFAULT_VALUATION,
+    now,
+    lastAttempt,
+    forceSummary,
+  };
 }
 
 /** Lee los parámetros de la evaluación diaria desde las variables del Worker (con valores por defecto seguros). */
@@ -79,6 +98,14 @@ export default {
       if (!(await isAuthorized(request, env.PROBE_TOKEN))) return new Response('Unauthorized', { status: 401 });
       return Response.json(await runDaily(dailyDeps(env, Date.now(), false)));
     }
+    if (url.pathname === '/valuation/snapshots') {
+      return handleSnapshotUpload(request, { token: env.VALUATION_TOKEN, store: new D1ValuationStore(env.DB), now: Date.now() });
+    }
+    if (url.pathname === '/valuation') {
+      // Evalúa ahora y manda el resumen completo por Telegram (para probar). Mismo token que /probe.
+      if (!(await isAuthorized(request, env.PROBE_TOKEN))) return new Response('Unauthorized', { status: 401 });
+      return Response.json(await runValuation(valuationDeps(env, Date.now(), true, true)));
+    }
     if (url.pathname === '/telegram') {
       return processWebhook(request, {
         secret: env.TELEGRAM_WEBHOOK_SECRET,
@@ -98,6 +125,13 @@ export default {
       runDaily(dailyDeps(env, event.scheduledTime, lastAttempt)).then(
         (r) => console.log(JSON.stringify({ daily: { ...r, problems: r.problems.length } })),
         (e) => console.error('Falló la evaluación diaria:', e instanceof Error ? e.message : 'desconocido'),
+      ),
+    );
+    // Valuación de acciones: mismo cron (00:05 UTC = después del cierre de Wall Street), independiente de la tendencia.
+    ctx.waitUntil(
+      runValuation(valuationDeps(env, event.scheduledTime, lastAttempt)).then(
+        (r) => console.log(JSON.stringify({ valuation: { ...r, evaluations: r.evaluations.length } })),
+        (e) => console.error('Falló la valuación de acciones:', e instanceof Error ? e.message : 'desconocido'),
       ),
     );
   },

@@ -35,6 +35,9 @@ npm run experiment -- minr     # experimentos multi-símbolo (usa data/ congelad
 npm run research -- trend       # ideas con evidencia pública (baseline | trend | robust), datos congelados
 npm run trend                  # señales de tendencia diaria AHORA (datos reales de Bybit; --long-only, --risk 50, --set trend.entryPeriod=20)
 TELEGRAM_TOKEN=.. TELEGRAM_WEBHOOK_SECRET=.. npm run webhook -- https://<worker>/telegram   # registra el webhook (--info para consultarlo)
+SEC_USER_AGENT="Nombre email@x" npm run valuation -- report [KO YPF]   # ¿cara o barata? (balances SEC + precios Yahoo; lista en config/valuation.json)
+npm run valuation -- push       # arma las fichas y las sube al Worker (lo hace GitHub Actions cada domingo; necesita VALUATION_URL y VALUATION_TOKEN)
+npm run validate -- run         # validación de la tendencia con muchos símbolos (vivos y dados de baja) y funding; reglas en docs/protocolo-validacion.md
 npm run backtest -- --direction-tf 1w --set direction.minCandles=70   # dirección semanal
 npm run backtest -- --from 2025-06-01 --to 2026-06-01 --split 0.7 --fee-bps 5.5 --slip-bps 2
 npx wrangler deploy --dry-run --outdir /tmp/wr-out   # verifica que el bundle del Worker compila
@@ -44,13 +47,14 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · trend/ (channel, trend, episode) · filters · pipeline · trade · config · candles · mirror · types
-src/ports/     contratos: MarketDataPort, NotifierPort, StatePort (+ ProviderError)
-src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram · state/{d1,memory}
-src/app/       orquestación: probe, auth, inspect, backtest (informe) · trend · alerts · telegram · daily (cron diario)
+src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies, funding, universe, bootstrap, validation) · trend/ (channel, trend, episode) · valuation/ (facts, snapshot, evaluate) · filters · pipeline · trade · config · candles · mirror · types
+src/ports/     contratos: MarketDataPort, NotifierPort, StatePort, ValuationStorePort (+ ProviderError)
+src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram · state/{d1,memory,valuation} · fundamentals/sec · quotes/yahoo
+src/app/       orquestación: probe, auth, inspect, backtest (informe) · trend · alerts · telegram · daily (cron diario) · valuation (cron + /valuation/snapshots)
 src/index.ts   handlers del Worker (fetch + scheduled)
 test/          unit + contrato + límites + escenarios sintéticos (series.ts, scenario.ts)
-tools/         scripts de CLI (inspect, backtest, record-fixtures)
+tools/         scripts de CLI (inspect, backtest, record-fixtures, validate, valuation)
+.github/       workflow semanal que arma las fichas de valuación fuera del Worker (los balances SEC pesan MB; el Worker gratis tiene 10 ms de CPU)
 ```
 
 ### Reglas de arquitectura (no negociables)

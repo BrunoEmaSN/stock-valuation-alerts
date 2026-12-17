@@ -14,7 +14,9 @@
     "experiment": "tsx tools/experiment.ts",
     "research": "tsx tools/research.ts",
     "trend": "tsx tools/trend.ts",
-    "webhook": "tsx tools/set-webhook.ts"
+    "webhook": "tsx tools/set-webhook.ts",
+    "validate": "tsx tools/validate.ts",
+    "valuation": "tsx tools/valuation.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

@@ -1,0 +1,44 @@
+# Fundamentales para la valuación de acciones (¿cara o barata?).
+# Baja los balances de la SEC (varios MB por empresa, demasiado para el Worker gratuito: 10 ms de CPU), arma una ficha
+# compacta por acción y se la sube al Worker. La máquina de GitHub es descartable: al terminar se borra con todo lo bajado.
+#
+# Secretos del repo (Settings → Secrets and variables → Actions):
+#   SEC_USER_AGENT   "Nombre email@dominio" (la SEC exige identificarse; GitHub lo oculta en los registros)
+#   VALUATION_URL    https://<tu-worker>.workers.dev
+#   VALUATION_TOKEN  el mismo valor que cargaste con `npx wrangler secret put VALUATION_TOKEN`
+# OJO: el repo es público, así que los registros de cada corrida también (se ve qué acciones seguís; nunca los secretos).
+
+name: Fundamentales de valuación
+
+on:
+  schedule:
+    - cron: '0 10 * * 0' # domingos 10:00 UTC (07:00 Argentina). Solo corre en la rama por defecto.
+  workflow_dispatch: {} # botón "Run workflow" para correrlo a mano
+  push:
+    branches: [main]
+    paths: ['config/valuation.json'] # al cambiar la lista de acciones
+
+permissions:
+  contents: read
+
+concurrency:
+  group: valuation-fundamentals
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Armar y subir las fichas
+        run: npm run valuation -- push
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          VALUATION_URL: ${{ secrets.VALUATION_URL }}
+          VALUATION_TOKEN: ${{ secrets.VALUATION_TOKEN }}

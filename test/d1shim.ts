@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { D1Like, D1StatementLike } from '../src/adapters/state/d1';
 
@@ -9,7 +9,8 @@ import type { D1Like, D1StatementLike } from '../src/adapters/state/d1';
  */
 export function newD1(): D1Like {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(join(__dirname, '..', 'migrations', '0001_init.sql'), 'utf8'));
+  const dir = join(__dirname, '..', 'migrations');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) db.exec(readFileSync(join(dir, f), 'utf8'));
   const stmt = (sql: string, args: unknown[] = []): D1StatementLike => ({
     bind: (...v) => stmt(sql, v),
     first: async <T>() => ((db.prepare(sql).get(...(args as never[])) as T | undefined) ?? null) as T | null,

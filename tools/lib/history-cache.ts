@@ -12,6 +12,8 @@ export interface HistoryOpts {
   refresh?: boolean;
   /** usar la caché aunque no esté al día (datos congelados: resultados reproducibles) */
   offline?: boolean;
+  /** último instante a pedir: para contratos dados de baja (la API no devuelve nada "hasta ahora") */
+  toMs?: number;
 }
 
 /**
@@ -25,12 +27,13 @@ export async function history(symbol: string, tf: Tf, needFrom: number, now: num
   if (!refresh && existsSync(file)) {
     const c = JSON.parse(readFileSync(file, 'utf8')) as Cache;
     const last = c.candles[c.candles.length - 1];
-    if (c.fromMs <= needFrom && last && (offline || last.t + 2 * TF_MS[tf] >= now)) return c.candles;
+    const until = Math.min(now, opts.toMs ?? now);
+    if (c.fromMs <= needFrom && last && (offline || last.t + 2 * TF_MS[tf] >= until)) return c.candles;
     if (offline) throw new Error(`modo sin red: la caché de ${symbol} ${tf} no cubre desde ${new Date(needFrom).toISOString().slice(0, 10)}`);
   }
   if (offline) throw new Error(`modo sin red: no hay caché de ${symbol} ${tf}`);
   console.error(`  bajando ${symbol} ${tf}…`);
-  const candles = await fetchBybitHistory(symbol, tf, needFrom, now);
+  const candles = await fetchBybitHistory(symbol, tf, needFrom, now, opts.toMs !== undefined ? { toMs: opts.toMs } : {});
   writeFileSync(file, JSON.stringify({ fromMs: needFrom, candles } satisfies Cache));
   return candles;
 }

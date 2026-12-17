@@ -155,13 +155,65 @@ export const DEFAULT_CONFIG: RulesConfig = {
   },
 };
 
-/** Huella determinística (FNV-1a 32 bits) de la configuración. */
-export function rulesVersion(cfg: RulesConfig): string {
-  const s = JSON.stringify(cfg);
+/**
+ * Valuación de acciones (¿cara o barata frente a su propia historia?). Separada de `RulesConfig` para que cambiarla no
+ * cambie la versión de las señales de tendencia. Son CONVENCIONES fijadas antes de mirar resultados, no valores ajustados:
+ * la valuación predice algo a 10 años y casi nada a uno, así que esto es un tablero, no una señal de compra.
+ */
+export interface ValuationConfig {
+  /** percentil del múltiplo actual dentro de su historia a partir del cual es "barata" (<=) */
+  cheapPercentile: number;
+  /** percentil a partir del cual es "cara" (>=) */
+  expensivePercentile: number;
+  /** banda para salir de una categoría (evita avisos de ida y vuelta cuando el precio ronda el umbral) */
+  hysteresis: number;
+  /** cierres de ejercicio con múltiplo válido mínimos para opinar */
+  minHistory: number;
+  /** ejercicios hacia atrás que entran en la historia */
+  historyYears: number;
+  /** días desde el cierre del último período informado para avisar que los datos están viejos (últimos 12 meses / solo anual) */
+  staleDaysTtm: number;
+  staleDaysAnnual: number;
+  /** tasa de impuesto que se considera "normal"; fuera de [min, max] se avisa que la ganancia neta puede estar distorsionada */
+  taxRateMin: number;
+  taxRateMax: number;
+  /** variación interanual del flujo operativo (fracción) a partir de la cual se avisa de posibles cobros/pagos únicos */
+  ocfJump: number;
+  /** variación de la cantidad de acciones (fracción) a partir de la cual se avisa de un posible desdoblamiento o emisión */
+  sharesJump: number;
+}
+
+export const DEFAULT_VALUATION: ValuationConfig = {
+  cheapPercentile: 0.25,
+  expensivePercentile: 0.75,
+  hysteresis: 0.05,
+  minHistory: 5,
+  historyYears: 10,
+  staleDaysTtm: 140,
+  staleDaysAnnual: 480,
+  taxRateMin: 0,
+  taxRateMax: 0.45,
+  ocfJump: 0.5,
+  sharesJump: 0.05,
+};
+
+/** Huella determinística (FNV-1a 32 bits) de un objeto de configuración. */
+function fingerprint(obj: unknown): string {
+  const s = JSON.stringify(obj);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return `r1-${(h >>> 0).toString(16).padStart(8, '0')}`;
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Huella determinística (FNV-1a 32 bits) de la configuración. */
+export function rulesVersion(cfg: RulesConfig): string {
+  return `r1-${fingerprint(cfg)}`;
+}
+
+/** Versión de los parámetros de valuación (se guarda con cada evaluación). */
+export function valuationVersion(cfg: ValuationConfig): string {
+  return `v1-${fingerprint(cfg)}`;
 }
