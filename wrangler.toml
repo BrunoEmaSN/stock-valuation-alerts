@@ -6,6 +6,7 @@ compatibility_date = "2025-09-01"
 enabled = true
 
 [vars]
+# Binance da 403 desde Cloudflare (verificado en el probe). Orden = prioridad de respaldo.
 DATA_PROVIDERS = "bybit,okx"
 PROBE_SYMBOL = "BTC-USDT-PERP"
 

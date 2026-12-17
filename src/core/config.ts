@@ -1,0 +1,120 @@
+/**
+ * Parámetros de las reglas. Cada número es una HIPÓTESIS a validar con backtest,
+ * no una verdad. Todo cambio de valores cambia `rulesVersion`, que se guarda con cada señal.
+ */
+export interface RulesConfig {
+  direction: {
+    /** EMA sobre cierres diarios */
+    emaPeriod: number;
+    /** velas sobre las que se mide la pendiente de la EMA */
+    slopeLookback: number;
+    atrPeriod: number;
+    /** |cierre − EMA| menor a esto (en ATR) = precio pegado a la EMA = lateral */
+    minDistanceAtr: number;
+    /** pendiente mínima de la EMA, en ATR por vela */
+    minSlopeAtr: number;
+    minCandles: number;
+  };
+  zone: {
+    /** velas a cada lado para confirmar un pivote */
+    pivotSide: number;
+    /** cuántas velas hacia atrás se miran pivotes y swings */
+    pivotLookback: number;
+    emaPeriods: number[];
+    fibRatios: number[];
+    /** un swing se confirma cuando el precio revierte este múltiplo de ATR */
+    swingAtrMult: number;
+    atrPeriod: number;
+    /** ancho máximo de un cluster de niveles, en ATR */
+    clusterAtr: number;
+    /** tipos de herramienta DISTINTOS que deben coincidir (pivot / fib / ema) */
+    minTools: number;
+    /** tolerancia alrededor de la zona para considerar que el precio está en ella, en ATR */
+    proximityAtr: number;
+    minCandles: number;
+  };
+  trigger: {
+    /** mecha del lado de rechazo / rango total de la vela */
+    wickRatio: number;
+    /** si la vela perfora la zona más que esto (ATR), la zona falló: no es rechazo */
+    maxPenetrationAtr: number;
+    structurePivotSide: number;
+    /** ventana (velas 15m) donde se busca el toque a la zona + el quiebre de estructura */
+    structureWindow: number;
+    breakout: {
+      enabled: boolean;
+      /** no operar la primera ruptura de un nivel (suele ser trampa): esperar retesteo */
+      skipFirstBreak: boolean;
+    };
+  };
+  risk: {
+    /** el stop va más allá del borde de la zona por este múltiplo del ATR de la zona */
+    stopBufferAtr: number;
+  };
+  exits: {
+    /** fracción de la posición que sale en el objetivo 1 (swing previo) */
+    tp1Fraction: number;
+    /** fracción que sale en el objetivo 2 (extensión fib); el resto (runner) sale por trailing */
+    tp2Fraction: number;
+    /** razón de la extensión fib de la pata de impulso para el objetivo 2 (1.272 o 1.618) */
+    tp2ExtensionRatio: number;
+    /** EMA de la temporalidad chica que hace de trailing del runner */
+    trailEmaPeriod: number;
+    /** salida por tiempo: máximo de velas de la temporalidad chica con la posición abierta */
+    maxHoldBars: number;
+    /** al cumplirse el objetivo 1, el stop pasa a la entrada */
+    breakevenAfterTp1: boolean;
+  };
+}
+
+export const DEFAULT_CONFIG: RulesConfig = {
+  direction: {
+    emaPeriod: 50,
+    slopeLookback: 5,
+    atrPeriod: 14,
+    minDistanceAtr: 0.25,
+    minSlopeAtr: 0.05,
+    minCandles: 150,
+  },
+  zone: {
+    pivotSide: 3,
+    pivotLookback: 300,
+    emaPeriods: [50, 200],
+    fibRatios: [0.5, 0.618, 0.786],
+    swingAtrMult: 3,
+    atrPeriod: 14,
+    clusterAtr: 0.5,
+    minTools: 2,
+    proximityAtr: 0.5,
+    minCandles: 250,
+  },
+  trigger: {
+    wickRatio: 0.6,
+    maxPenetrationAtr: 1,
+    structurePivotSide: 2,
+    structureWindow: 12,
+    breakout: { enabled: true, skipFirstBreak: true },
+  },
+  risk: {
+    stopBufferAtr: 0.25,
+  },
+  exits: {
+    tp1Fraction: 0.5,
+    tp2Fraction: 0.25,
+    tp2ExtensionRatio: 1.272,
+    trailEmaPeriod: 20,
+    maxHoldBars: 96,
+    breakevenAfterTp1: true,
+  },
+};
+
+/** Huella determinística (FNV-1a 32 bits) de la configuración. */
+export function rulesVersion(cfg: RulesConfig): string {
+  const s = JSON.stringify(cfg);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `r1-${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
