@@ -47,6 +47,22 @@ export interface RulesConfig {
       skipFirstBreak: boolean;
     };
   };
+  filters: {
+    /** operar solo dentro de la ventana horaria (hora UTC; se evalúa con la hora de CIERRE de la vela que decide) */
+    sessionEnabled: boolean;
+    /** inicio de la ventana, hora UTC (12 = 09:00 Argentina) */
+    sessionStartUtcHour: number;
+    /** fin de la ventana, hora UTC, exclusivo (2 = 23:00 Argentina; si es menor que el inicio, cruza la medianoche) */
+    sessionEndUtcHour: number;
+    /** descartar si el precio ya está más allá del borde de invalidación de la zona */
+    rejectBrokenZone: boolean;
+    /** R mínimo en múltiplos de ATR de la zona (0 = desactivado) */
+    minRAtr: number;
+    /** R mínimo como múltiplo del costo ida y vuelta: exige R >= mult × costo (0 = desactivado). 10 = el costo es <= 0.1R */
+    minRCostMult: number;
+    /** costo por lado que se supone para el filtro anterior (comisión + deslizamiento), en puntos básicos */
+    costBpsPerSide: number;
+  };
   risk: {
     /** el stop va más allá del borde de la zona por este múltiplo del ATR de la zona */
     stopBufferAtr: number;
@@ -94,6 +110,15 @@ export const DEFAULT_CONFIG: RulesConfig = {
     structurePivotSide: 2,
     structureWindow: 12,
     breakout: { enabled: true, skipFirstBreak: true },
+  },
+  filters: {
+    sessionEnabled: true,
+    sessionStartUtcHour: 12,
+    sessionEndUtcHour: 2,
+    rejectBrokenZone: true,
+    minRAtr: 0,
+    minRCostMult: 0,
+    costBpsPerSide: 7.5,
   },
   risk: {
     stopBufferAtr: 0.25,

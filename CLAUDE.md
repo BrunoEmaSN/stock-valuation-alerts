@@ -30,6 +30,11 @@ npm run deploy              # wrangler deploy
 npm run record              # graba respuestas reales de los exchanges en test/fixtures/real/
 npm run inspect             # qué "ve" el sistema ahora (datos reales de Bybit)
 npm run inspect -- ETH-USDT-PERP --provider okx --set zone.swingAtrMult=2
+npm run backtest            # backtest sobre el último año de Bybit (baja y cachea en data/, escribe out/*.csv)
+npm run experiment -- minr     # experimentos multi-símbolo (usa data/ congelada; `download` la baja)
+npm run research -- trend       # ideas con evidencia pública (baseline | trend | robust), datos congelados
+npm run backtest -- --direction-tf 1w --set direction.minCandles=70   # dirección semanal
+npm run backtest -- --from 2025-06-01 --to 2026-06-01 --split 0.7 --fee-bps 5.5 --slip-bps 2
 npx wrangler deploy --dry-run --outdir /tmp/wr-out   # verifica que el bundle del Worker compila
 npm audit --omit=dev        # vulnerabilidades que sí llegan al Worker (hoy: 0)
 ```
@@ -37,13 +42,13 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO: indicators/ (ma, atr, pivots, zigzag, fib) · rules/ (direction, zone, trigger) · pipeline · config · candles · types
+src/core/      núcleo PURO: indicators/ · rules/ (direction, zone, trigger) · risk/ · exits/ (targets, manage) · backtest/ (engine, stats, csv) · research/ (series, strategies) · filters · pipeline · trade · config · candles · mirror · types
 src/ports/     contratos: MarketDataPort, NotifierPort (+ ProviderError)
 src/adapters/  market/{okx,bybit,binance,failover,http,symbols,index} · notify/telegram
-src/app/       orquestación: probe, auth, inspect
+src/app/       orquestación: probe, auth, inspect, backtest (informe)
 src/index.ts   handlers del Worker (fetch + scheduled)
 test/          unit + contrato + límites + escenarios sintéticos (series.ts, scenario.ts)
-tools/         scripts de CLI (inspect, record-fixtures)
+tools/         scripts de CLI (inspect, backtest, record-fixtures)
 ```
 
 ### Reglas de arquitectura (no negociables)
@@ -55,7 +60,7 @@ tools/         scripts de CLI (inspect, record-fixtures)
    `test/adapters.contract.test.ts`.
 4. Nunca recortar en silencio un `limit`: si excede el máximo del exchange, error `unsupported`.
 5. No mezclar velas de proveedores distintos dentro del mismo cálculo (el respaldo es solo para cuando el principal se cae).
-6. Sin look-ahead: pivotes y swings solo se confirman con velas posteriores. Hay tests de prefijo; mantenelos.
+6. Sin look-ahead: pivotes y swings solo se confirman con velas posteriores; el backtest solo ve velas CERRADAS a cada instante (`closedCount`). Hay tests de prefijo y de datos futuros basura; mantenelos.
 7. Short = espejo del long: una sola lógica evaluada sobre precios negados/reflejados, no dos implementaciones.
 8. Los errores de proveedor se clasifican con `ProviderError` (`geo_blocked`, `rate_limited`, `http`, `network`, `parse`, `unsupported`).
 9. Toda respuesta externa se valida con `zod`.
@@ -73,4 +78,5 @@ tools/         scripts de CLI (inspect, record-fixtures)
 - TypeScript estricto con `noUncheckedIndexedAccess`; sin `any`.
 - Dependencias de runtime: solo `zod`. No agregar otras sin una razón fuerte (el bundle del Worker tiene que seguir chico).
 - Parámetros de reglas solo en `src/core/config.ts`; ningún número mágico dentro de las reglas.
+- Para decidir un parámetro: fijar la regla de decisión ANTES de mirar resultados, elegir en muestra y evaluar fuera de muestra, con varios símbolos y años. Con expectativa negativa, "maximizar R total" premia operar menos: mirar la expectativa por operación.
 - Un cambio de comportamiento de una regla = tests nuevos o ajustados en la misma tarea.
