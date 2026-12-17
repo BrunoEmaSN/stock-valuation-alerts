@@ -8,3 +8,4 @@ dist
 MEMORY.md
 data/
 out/
+.default.vars
