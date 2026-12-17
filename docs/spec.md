@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.2 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -21,7 +21,10 @@ Es un **tablero de valuación, no una señal de compra.** La evidencia es que la
 ## 2. Usuario y uso
 
 - Un solo usuario (el dueño del repo), en Argentina, que invierte en acciones de EE.UU. y en ADRs argentinos.
-- Uso esperado: mira los avisos de Telegram; cuando algo cambia de categoría, abre el informe y decide él.
+- Uso esperado: los días hábiles, entre las 8 y las 9 de Argentina (antes de que abra Wall Street), recibe por Telegram
+  las novedades, si las hay. Cuando algo cambia, abre el informe y decide él.
+- **[DECIDIDA]** El sistema conoce **en qué empresas está invertido** (su cartera: solo los tickers) para marcarlas,
+  mostrarlas siempre y avisar con prioridad cuando una cambia de categoría. Ver sección 7: la cartera es privada.
 - Lista chica: entre 3 y ~25 acciones. **[ABIERTA]** ¿Hace falta más?
 
 ## 3. Qué significa "cara" o "barata"
@@ -70,41 +73,104 @@ Se fija antes de mirar resultados y no se ajusta para que una acción "dé" lo q
 - **Solo dólares.** Los balances en otra moneda no se mezclan con precios en dólares.
 - **Peso de los datos:** el `companyfacts` de una empresa grande pesa ~5 MB. Ver sección 5.
 
-## 5. Dónde corre cada cosa **[ABIERTA, decisión central]**
+## 5. Dónde corre cada cosa **[DECIDIDA 2026-12-17: todo en GitHub Actions]**
 
-### Restricciones (plan gratuito de Cloudflare, verificado en la documentación el 2026-12-17)
-- 10 ms de CPU por ejecución, incluido el cron.
-- 50 pedidos externos por ejecución.
-- 5 crons por cuenta.
-- Procesar los 5 MB de la SEC **no entra en 10 ms**: alguien con más CPU tiene que armar una "ficha" compacta por acción
-  (~1 KB: cifras actuales + múltiplos históricos).
+### Diseño
+Un único workflow diario de GitHub Actions hace todo: baja los balances de la SEC y los precios, arma las fichas,
+evalúa, manda el Telegram y guarda el estado (la última categoría de cada acción y la fecha del último resumen semanal).
+No interviene el Worker. El Worker y D1 quedan en el esqueleto por si más adelante hacen falta comandos o tiempo real.
 
-### Opciones
-| | Cómo | A favor | En contra |
-|---|---|---|---|
-| **A** | GitHub Actions arma las fichas y las publica (repo, Gist o R2); el Worker las **lee** y evalúa cada día | El Worker no recibe nada; sin endpoint de subida | Fichas públicas (salvo R2) |
-| **B** | GitHub Actions escribe las fichas **directo en D1** por la API de Cloudflare | Sin endpoint de subida | Token de Cloudflare con permiso de escritura guardado en GitHub |
-| **C** | **Todo en GitHub Actions** (un cron diario: datos → evaluación → Telegram); el estado (categoría anterior) en D1 por API o en el repo | Lo más simple: sin Worker, sin sincronización | El horario de Actions puede atrasarse; depende de GitHub |
-| **D** | Todo en el Worker con el plan pago (USD 5/mes, 30 s de CPU) | Una sola pieza, puntual | Deja de ser costo cero |
-| Prototipo | GitHub Actions arma y **sube** las fichas al Worker (`POST` con token) | Ya está hecho y probado | Endpoint y token extra que mantener |
+- **Horario [DECIDIDA]:** de **lunes a viernes**, entre las **8 y las 9 de Argentina** (11:00-12:00 UTC; Argentina no
+  cambia de hora). Wall Street abre a las 11:30 de Argentina en el invierno de EE.UU. y a las 10:30 en su verano: queda
+  1 h 30 a 2 h 30 para leer el aviso. Se evalúa con el **cierre del día hábil anterior**.
+  - Dos disparos: **08:17 y 08:47** de Argentina (`17,47 11 * * 1-5` en UTC), en minutos alejados de la hora en punto.
+    El segundo solo trabaja si el primero no terminó (el estado guarda el día ya procesado). Si GitHub atrasa la corrida
+    más allá de las 9, el aviso sale igual, marcado como atrasado.
+  - Los fines de semana no corre. Los feriados de EE.UU. corre igual, sin daño: los precios no cambian, así que no hay novedades.
+- **Fichas:** se rearman en cada corrida, así que un informe nuevo entra al día siguiente. Hay una ficha por acción con
+  sus cifras actuales y sus múltiplos históricos.
+- **Corrida a mano:** botón "Run workflow" (también desde la app de GitHub). Reemplaza a un comando de Telegram.
+- **Local:** el mismo código corre en la máquina del usuario (`report`), sin mandar nada.
 
-Datos del repo: es **público**, así que GitHub Actions es gratis con las máquinas estándar, y sus registros también son públicos.
+### Por qué (frente a las alternativas)
+| | Cómo | Por qué no |
+|---|---|---|
+| A | Actions publica las fichas y el Worker las lee | Dos piezas que coordinar, sin ventaja para un aviso diario |
+| B | Actions escribe en D1 por API | Token de Cloudflare con permiso de escritura guardado en GitHub |
+| D | Todo en el Worker con plan pago | Deja de ser costo cero |
+| Prototipo | Actions sube las fichas al Worker | Endpoint y token extra que mantener |
 
-## 6. Avisos (Telegram)
+Restricción que descartó al Worker solo: plan gratuito = 10 ms de CPU por ejecución, 50 pedidos externos, 5 crons por
+cuenta (documentación de Cloudflare, 2026-12-17). Los ~5 MB de la SEC no entran en 10 ms.
 
-- **[DECIDIDA]** Aviso solo cuando una acción **cambia de categoría**, más un **resumen completo los lunes** y la primera vez.
-- Cada acción muestra: categoría, precio, múltiplo principal frente a la mediana histórica y el percentil, otros
-  múltiplos, crecimiento implícito y alertas de calidad de datos.
-- Pie fijo: "Tablero, no señal de compra".
-- **[ABIERTA]** ¿Comando `/valuacion` para pedir el resumen en el momento?
-- **[ABIERTA]** ¿Avisar también cuando una acción entra en "sin datos" (p. ej. pasa a pérdida)?
+### Ventajas
+- Una sola pieza: sin endpoint, sin token de subida, sin sincronización.
+- Sin límite práctico de CPU; datos frescos (se rearman todos los días; ~125 MB diarios con 25 acciones, dentro del uso
+  aceptable de la SEC: < 10 pedidos por segundo).
+- Gratis (repo público, máquinas estándar). Secretos ocultos en los registros.
+- El mismo código local y en Actions.
+
+### Desventajas y mitigaciones
+| Riesgo | Mitigación |
+|---|---|
+| El cron se atrasa o, con carga alta, GitHub descarta la ejecución | Minuto raro (:37). Un día perdido se compensa al siguiente (se compara contra la última categoría guardada). |
+| **Repo público: los crons se desactivan tras 60 días sin actividad** (falla en silencio). Que el cron corra NO cuenta como actividad. | Cada corrida hace un commit del estado (al menos guarda el día procesado), que probablemente cuenta como actividad (**sin verificar**). Además, el mensaje mensual garantizado (sección 6) funciona como testigo: si pasa un mes sin ningún mensaje, algo se cortó. |
+| Registros públicos | Registros mínimos ("OK, N acciones"), sin cifras ni categorías. La lista ya es pública. |
+| Sin comandos instantáneos por Telegram | Botón "Run workflow". |
+| Yahoo o la SEC podrían bloquear las máquinas de GitHub | **Sin verificar**: probarlo en la primera corrida. La SEC respondió desde la máquina del usuario. |
+| Dependencia de GitHub | Aceptable para un tablero no crítico. |
+
+### Estado entre corridas **[DECIDIDA: JSON en una rama `estado`]**
+Contenido: último día procesado, última categoría de cada acción de la lista y fecha del último mensaje enviado.
+**Nunca incluye la cartera.**
+| Opción | A favor | En contra |
+|---|---|---|
+| **JSON en una rama aparte `estado`**, con commit del workflow (`GITHUB_TOKEN` con `contents: write`) | Simple, sin credenciales extra. Historial de categorías auditable. Probable actividad contra la desactivación. | Público; un commit por día (fuera de `main`) |
+| Artefacto de Actions | Sin commits | Máximo 90 días; leerlo desde la corrida siguiente es engorroso |
+| Caché de Actions | Sin commits | Se borra a los 7 días sin uso; no sirve para estado |
+| D1 por la API de Cloudflare | Privado | Token de Cloudflare con escritura en GitHub |
+
+Si el estado se pierde, la consecuencia es benigna: llega un resumen completo de más.
+
+### Secretos (en GitHub)
+`TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email", lo exige la SEC) y `PORTFOLIO` (tickers de
+la cartera separados por coma, p. ej. `KO,YPF`).
+
+## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado]**
+
+Reemplaza la decisión anterior (cambios + resumen de los lunes).
+
+1. **Novedades** (mensaje ese mismo día, con todas las del día juntas):
+   - una acción de la lista **entra en "barata"**;
+   - una acción **de tu cartera cambia de categoría**, cualquiera que sea el cambio (por ejemplo, pasa a "cara");
+   - una acción de tu cartera **pasa a "sin datos"** (pérdidas, datos viejos o un desdoblamiento sin resolver).
+   El resto de los cambios (una acción que no tenés y que sale de "barata" o pasa a "cara") se guarda sin avisar.
+   **[ABIERTA menor]** ¿Avisar también cuando una acción que no tenés sale de "barata"?
+2. **Mensaje mensual garantizado:** el primer día hábil de cada mes, si en los **30 días anteriores no salió ningún
+   mensaje**, llega uno con este formato:
+   - "Nada nuevo: ninguna acción de tu lista está barata" (o las que lo están);
+   - el estado de cada empresa de tu cartera;
+   - la acción más cerca de entrar en "barata".
+   Sirve de resumen y de testigo de que el sistema sigue vivo. Así nunca pasan más de ~30 días sin un mensaje.
+3. **Errores:** si una corrida no puede evaluar (la SEC o Yahoo caídos), no manda novedades falsas. Si falla 3 días
+   hábiles seguidos, manda un único aviso de problema.
+4. **Formato:** las empresas de tu cartera van primero y marcadas (💼). Cada acción muestra categoría, precio, múltiplo
+   principal frente a la mediana histórica y el percentil, crecimiento implícito y alertas de calidad de datos.
+   Pie fijo: "Tablero, no señal de compra". Se dice "barata frente a su historia", no "para invertir": que una acción
+   esté barata no la convierte en buena compra (ver los casos de YPF y de las cíclicas).
+5. **Corrida a mano:** botón "Run workflow" de GitHub (también desde la app). Siempre manda el resumen completo.
 
 ## 7. Configuración
 
-Un archivo versionado en el repo con la lista, con estos campos por acción: ticker, nombre, CIK de la SEC, múltiplo
-principal, acciones por unidad cotizada y prima de riesgo.
-
-- El repo es público, así que la lista también. **[ABIERTA]** ¿Importa?
+- **Lista de seguimiento (pública, en el repo):** por acción, ticker, nombre, CIK de la SEC, múltiplo principal, acciones
+  por unidad cotizada y prima de riesgo.
+- **Cartera (privada) [DECIDIDA]:** solo tickers, en el secreto de GitHub `PORTFOLIO`.
+  - Cada ticker de la cartera tiene que estar en la lista de seguimiento. Si falta, el problema se avisa por Telegram y
+    nunca se escribe en los registros.
+  - La cartera **nunca** aparece en el repo, en la rama `estado` ni en los registros de Actions, que son públicos. Solo
+    llega a Telegram.
+  - Para cambiarla se edita el secreto.
+  - Límite aceptado: la lista pública incluye tus empresas entre otras, pero no dice cuáles tenés.
 - Los umbrales de la regla van en `src/core/config.ts`, y cada evaluación guarda la versión de los parámetros.
 
 ## 8. Alertas de calidad de datos (indicios que se muestran, no se corrigen)
@@ -125,7 +191,9 @@ principal, acciones por unidad cotizada y prima de riesgo.
    histéresis) y una mutación a propósito que algún test detecta.
 4. Una acción con datos fallidos no borra ni pisa las demás, y un día con fallas se reintenta sin repetir avisos.
 5. Costo cero verificado contra los límites vigentes al momento de implementar.
-6. Ningún token ni email aparece en el repo ni en los registros.
+6. Ningún token, email ni ticker de la cartera aparece en el repo, en la rama `estado` ni en los registros de Actions.
+7. Con datos sin cambios, durante 30 días seguidos sale exactamente un mensaje (el mensual), y ninguno se repite por el
+   segundo disparo del día.
 
 ## 10. Riesgos
 
@@ -136,11 +204,13 @@ principal, acciones por unidad cotizada y prima de riesgo.
 
 ## 11. Plan de iteración (propuesto)
 
-1. Cerrar las decisiones de las secciones 3.1, 4 (precios) y 5 (dónde corre).
+1. Cerrar las decisiones de las secciones 3.1 (regla) y 4 (fuente de precios).
 2. Núcleo puro: extracción de cifras, ficha, evaluación. Tests y mutaciones.
 3. Adaptadores: SEC y la fuente de precios elegida. Comando local `report` y validación contra Coca-Cola e YPF.
-4. La pieza diaria según la opción elegida en la sección 5, más los avisos de Telegram.
+4. El workflow diario de GitHub Actions (sección 5), con el estado y los avisos de Telegram. Primera corrida: verificar que Yahoo y la SEC responden desde GitHub.
 5. Una semana en "sombra" (solo mirar los avisos) antes de darlo por bueno.
 
 ## Historial
 - 2026-12-17 · v0 · borrador inicial a partir del prototipo y de los análisis a mano de Coca-Cola e YPF.
+- 2026-12-17 · v0.2 · horario de lunes a viernes de 8 a 9 de Argentina (dos disparos); avisos: solo novedades + mensaje mensual garantizado (reemplaza al resumen de los lunes); cartera privada (solo tickers, secreto `PORTFOLIO`); estado en la rama `estado`. Decisiones de Bruno.
+- 2026-12-17 · v0.1 · sección 5 decidida: todo en GitHub Actions (decisión de Bruno), con ventajas, desventajas y mitigaciones. Abierto: dónde guardar el estado y el horario fino.
