@@ -3,7 +3,7 @@
 Sistema de alertas long/short para cripto: Worker de Cloudflare + datos de un exchange + avisos por Telegram.
 Solo avisa: no opera y no guarda claves de trading.
 
-**Estado: fases 0, 1 y 2** — esqueleto, adaptadores de datos intercambiables, Worker de diagnóstico (`/probe`) y núcleo de decisión (indicadores + reglas 1 a 3).
+**Estado: fases 0 a 4** — esqueleto, adaptadores intercambiables, Worker de diagnóstico (`/probe`), núcleo de decisión (reglas 1 a 3), riesgo y salidas, y backtest.
 
 ## Arquitectura
 
@@ -112,3 +112,37 @@ Filtros (horario, calendario macro, liquidez, enfriamiento), stop/1R/tamaño, sa
 
 ## Siguiente (fase 3)
 Harness de backtest con adaptador de reproducción (mismo núcleo, velas históricas), resultados en R, tramos en muestra / fuera de muestra y costos. Cuando la fase 1 esté validada del todo, sacar el trigger de prueba de `wrangler.toml`.
+
+## Fase 4: backtest
+
+```bash
+npm run backtest                                   # BTC-USDT-PERP, último año, datos de Bybit
+npm run backtest -- ETH-USDT-PERP --from 2025-06-01 --to 2026-06-01
+npm run backtest -- --split 2026-06-01 --fee-bps 5.5 --slip-bps 2 --no-context-exit
+```
+
+Reproduce el MISMO pipeline que usará el Worker, vela 15m por vela 15m, viendo solo velas cerradas a cada instante
+(sin look-ahead), con una posición a la vez. Mide en R, separa en muestra / fuera de muestra, descuenta comisión y
+deslizamiento (no incluye funding) y escribe `out/backtest-<símbolo>.csv`. La historia se baja una vez a `data/`
+(ambas carpetas están en `.gitignore`). Con menos de 30 operaciones el informe avisa que no es concluyente.
+
+### Filtros de entrada (`src/core/filters.ts`)
+- **Ventana operativa** (`filters.sessionStartUtcHour/EndUtcHour`, por defecto 12–02 UTC = 09–23 hs Argentina): rige con la hora de cierre de la vela que decide.
+- **Zona intacta** (`filters.rejectBrokenZone`): no se entra si el precio ya está más allá del borde que invalida la zona.
+- **R mínimo**, desactivado por defecto: `filters.minRAtr` (múltiplo de ATR) o `filters.minRCostMult` (costo ida y vuelta <= 1/mult de R).
+
+### Experimentos con varios símbolos y años
+
+```bash
+npm run experiment -- download     # baja 6 símbolos x 5 años a data/ (~20 min por el rate limit de Bybit)
+npm run experiment -- minr         # R mínimo: ATR vs costo, en muestra / fuera de muestra
+npm run experiment -- weekly       # dirección diaria vs semanal
+```
+```bash
+npm run trend                  # señales de tendencia diaria ahora (Donchian 55/20, stop 2 ATR), con niveles de mañana
+npm run research -- baseline   # ¿la dirección diaria aporta algo? entradas al azar a favor / en contra
+npm run research -- trend      # seguimiento de tendencia clásico (Donchian, cruce de EMAs), diario
+npm run research -- robust     # intenta romper el resultado: por año, parámetros vecinos, costos, concentración, nulo, bootstrap
+```
+Usan la caché congelada de `data/` (resultados reproducibles); `--online` la actualiza.
+

@@ -6,3 +6,6 @@ dist
 
 # Memoria local de Claude Code (datos personales; el repo es público)
 MEMORY.md
+data/
+out/
+.default.vars

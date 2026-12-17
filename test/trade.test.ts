@@ -64,9 +64,31 @@ describe('plan de operación (entrada -> riesgo -> objetivos)', () => {
     expect(planTrade({ entry: sinPata, entryPrice: price, riskAmount: 100, cfg })).toMatchObject({ pass: false, stage: 'exits' });
   });
 
-  it('entrada más allá del stop: falla en riesgo', () => {
+  it('zona superada por el precio: el filtro la rechaza antes de calcular el riesgo', () => {
     if (!longEntry.pass) throw new Error('debía haber señal');
-    expect(planTrade({ entry: longEntry, entryPrice: longEntry.zone.low - 50, riskAmount: 100, cfg })).toMatchObject({ pass: false, stage: 'risk' });
+    expect(planTrade({ entry: longEntry, entryPrice: longEntry.zone.low - 50, riskAmount: 100, cfg })).toMatchObject({ pass: false, stage: 'filter' });
+  });
+
+  it('con el filtro apagado, la entrada más allá del stop falla en riesgo', () => {
+    if (!longEntry.pass) throw new Error('debía haber señal');
+    const off = { ...cfg, filters: { ...cfg.filters, rejectBrokenZone: false } };
+    expect(planTrade({ entry: longEntry, entryPrice: longEntry.zone.low - 50, riskAmount: 100, cfg: off })).toMatchObject({ pass: false, stage: 'risk' });
+  });
+
+  it('R mínimo en ATR: si el R es menor, el plan se rechaza en la etapa de filtros', () => {
+    if (!longEntry.pass) throw new Error('debía haber señal');
+    const ok = planTrade({ entry: longEntry, entryPrice: price, riskAmount: 100, cfg });
+    if (!ok.pass) throw new Error(ok.reason);
+    const strict = { ...cfg, filters: { ...cfg.filters, minRAtr: ok.plan.risk.rAtr + 0.01 } };
+    expect(planTrade({ entry: longEntry, entryPrice: price, riskAmount: 100, cfg: strict })).toMatchObject({ pass: false, stage: 'filter' });
+    const loose = { ...cfg, filters: { ...cfg.filters, minRAtr: ok.plan.risk.rAtr - 0.01 } };
+    expect(planTrade({ entry: longEntry, entryPrice: price, riskAmount: 100, cfg: loose }).pass).toBe(true);
+  });
+
+  it('R mínimo en múltiplos del costo: con un costo supuesto enorme se rechaza', () => {
+    if (!longEntry.pass) throw new Error('debía haber señal');
+    const dear = { ...cfg, filters: { ...cfg.filters, minRCostMult: 10, costBpsPerSide: 5000 } };
+    expect(planTrade({ entry: longEntry, entryPrice: price, riskAmount: 100, cfg: dear })).toMatchObject({ pass: false, stage: 'filter' });
   });
 
   it('el plan es ejecutable por el simulador y la suma de cierres es coherente', () => {

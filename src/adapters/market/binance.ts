@@ -23,7 +23,7 @@ export function parseBinance(provider: string, json: unknown): Candle[] {
     }));
 }
 
-const INTERVAL = { '15m': '15m', '1h': '1h', '1d': '1d' } as const;
+const INTERVAL = { '15m': '15m', '1h': '1h', '1d': '1d', '1w': '1w' } as const;
 
 interface BinanceFlavor {
   name: string;

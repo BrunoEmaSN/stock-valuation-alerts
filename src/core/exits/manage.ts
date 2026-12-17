@@ -130,12 +130,16 @@ export function simulateTrade(input: {
   entryIndex: number;
   cfg: RulesConfig;
   contextExit?: (i: number) => string | undefined;
+  /** EMA ya calculada sobre los cierres de `candles` (el backtest la comparte entre operaciones para no recalcularla) */
+  emaSeries?: readonly number[];
 }): Position {
   const { spec, candles, entryIndex, cfg } = input;
-  const emaSeries = ema(
-    candles.map((c) => c.c),
-    cfg.exits.trailEmaPeriod,
-  );
+  const emaSeries =
+    input.emaSeries ??
+    ema(
+      candles.map((c) => c.c),
+      cfg.exits.trailEmaPeriod,
+    );
   let pos = openPosition(spec);
   for (let i = entryIndex + 1; i < candles.length && !pos.closed; i++) {
     const reason = input.contextExit?.(i);

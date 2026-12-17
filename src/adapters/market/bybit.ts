@@ -6,23 +6,28 @@ import { getJson, type HttpOpts } from './http';
 import { parseCanonicalSymbol } from './symbols';
 
 const NAME = 'bybit';
-const INTERVAL: Record<Tf, string> = { '15m': '15', '1h': '60', '1d': 'D' };
+const INTERVAL: Record<Tf, string> = { '15m': '15', '1h': '60', '1d': 'D', '1w': 'W' };
 const MAX = 1000;
 
 const schema = z.object({
   retCode: z.number(),
   retMsg: z.string().optional(),
-  result: z.object({ list: z.array(z.array(z.string())) }).optional(),
+  // En un error (p. ej. rate limit) `result` llega vacío ({}): no se exige `list` hasta saber que retCode es 0.
+  result: z.object({ list: z.array(z.array(z.string())).optional() }).optional(),
 });
+
+/** Códigos de Bybit que significan "demasiados pedidos". */
+const RATE_LIMIT_CODES = new Set([10006, 10018]);
 
 /** Fila Bybit: [start, o, h, l, c, volume, turnover]. Llegan las más nuevas primero. */
 export function parseBybit(json: unknown): Candle[] {
   const r = schema.safeParse(json);
   if (!r.success) throw new ProviderError(NAME, 'parse', 'forma de respuesta inesperada');
   if (r.data.retCode !== 0) {
-    throw new ProviderError(NAME, 'http', `retCode ${r.data.retCode}: ${r.data.retMsg ?? ''}`);
+    const kind = RATE_LIMIT_CODES.has(r.data.retCode) ? 'rate_limited' : 'http';
+    throw new ProviderError(NAME, kind, `retCode ${r.data.retCode}: ${r.data.retMsg ?? ''}`);
   }
-  if (!r.data.result) throw new ProviderError(NAME, 'parse', 'falta result.list');
+  if (!r.data.result?.list) throw new ProviderError(NAME, 'parse', 'falta result.list');
   return r.data.result.list
     .filter((row) => row.length >= 6)
     .map((row) => ({

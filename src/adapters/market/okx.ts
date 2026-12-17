@@ -7,7 +7,8 @@ import { parseCanonicalSymbol } from './symbols';
 
 const NAME = 'okx';
 // OKX: "1D" abre a las 00:00 UTC+8; "1Dutc" abre a las 00:00 UTC (lo que queremos).
-const BAR: Record<Tf, string> = { '15m': '15m', '1h': '1H', '1d': '1Dutc' };
+// La semanal no está verificada en OKX (el endpoint respondió 403 al probarla): se declara no soportada.
+const BAR: Record<Exclude<Tf, '1w'>, string> = { '15m': '15m', '1h': '1H', '1d': '1Dutc' };
 const PAGE_MAX = 300;
 const MAX_PAGES = 10;
 
@@ -49,6 +50,7 @@ export function createOkx(opts: OkxOptions = {}): MarketDataPort {
   return {
     name: NAME,
     async getCandles(symbol, tf, limit, now) {
+      if (tf === '1w') throw new ProviderError(NAME, 'unsupported', 'la temporalidad semanal no está verificada en OKX');
       const s = parseCanonicalSymbol(NAME, symbol);
       const instId = s.kind === 'PERP' ? `${s.base}-${s.quote}-SWAP` : `${s.base}-${s.quote}`;
       const need = limit + 1; // +1 por la vela en curso, que se descarta

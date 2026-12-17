@@ -10,7 +10,19 @@ enabled = true
 DATA_PROVIDERS = "bybit,okx"
 PROBE_SYMBOL = "BTC-USDT-PERP"
 
-# FASE 1 (diagnóstico): corre el probe una vez por hora, al minuto 7.
-# Sacar este trigger cuando la fase 1 esté validada.
+# Símbolos de tendencia diaria (separados por coma) y riesgo por operación con el que se dimensiona el ejemplo del aviso.
+TREND_SYMBOLS = "BTC-USDT-PERP,ETH-USDT-PERP,SOL-USDT-PERP,XRP-USDT-PERP,DOGE-USDT-PERP,BNB-USDT-PERP"
+TREND_RISK_USDT = "100"
+
+# Evaluación diaria. El día cierra a las 00:00 UTC; 00:05 evalúa y 00:35 / 01:05 son REINTENTOS por si el exchange
+# demora o falla (la evaluación es idempotente: una corrida completa hace que las siguientes no hagan nada).
 [triggers]
-crons = ["7 * * * *"]
+crons = ["5 0 * * *", "35 0 * * *", "5 1 * * *"]
+
+# Estado persistente. Crear con `npx wrangler d1 create alertas-cripto`, pegar el database_id acá y aplicar el esquema:
+#   npx wrangler d1 migrations apply alertas-cripto --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "alertas-cripto"
+database_id = "99b5b13f-5bf2-48d8-a92b-b617f1cd0196"
+migrations_dir = "migrations"

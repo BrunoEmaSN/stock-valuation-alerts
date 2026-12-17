@@ -9,7 +9,12 @@
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",
     "record": "tsx tools/record-fixtures.ts",
-    "inspect": "tsx tools/inspect.ts"
+    "inspect": "tsx tools/inspect.ts",
+    "backtest": "tsx tools/backtest.ts",
+    "experiment": "tsx tools/experiment.ts",
+    "research": "tsx tools/research.ts",
+    "trend": "tsx tools/trend.ts",
+    "webhook": "tsx tools/set-webhook.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
