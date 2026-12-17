@@ -1,12 +1,18 @@
 import { PROVIDER_NAMES, createProvider } from './adapters/market';
 import { TelegramNotifier } from './adapters/notify/telegram';
 import { isAuthorized } from './app/auth';
+import { processWebhook } from './app/telegram';
+import type { StatePort } from './ports/state';
 import { fetchTrace, formatProbe, probeProviders, type ProbeResult } from './app/probe';
 
 export interface Env {
   TELEGRAM_TOKEN: string;
   TELEGRAM_CHAT_ID: string;
   PROBE_TOKEN: string;
+  /** secret_token que se registra en setWebhook (`wrangler secret put`) */
+  TELEGRAM_WEBHOOK_SECRET: string;
+  /** id numérico de Telegram del único usuario autorizado */
+  TELEGRAM_ALLOWED_USER_ID: string;
   DATA_PROVIDERS?: string;
   PROBE_SYMBOL?: string;
 }
@@ -30,6 +36,14 @@ async function runProbe(
   return results;
 }
 
+/** Hasta la fase 6 (D1) no hay dónde guardar estado: los comandos que lo necesitan avisan en vez de inventar datos. */
+const pendingState: StatePort = {
+  isPaused: async () => { throw new Error('state_pending'); },
+  setPaused: async () => { throw new Error('state_pending'); },
+  recordDecision: async () => { throw new Error('state_pending'); },
+  status: async () => { throw new Error('state_pending'); },
+};
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -40,6 +54,15 @@ export default {
       const colo = (request.cf as { colo?: string } | undefined)?.colo;
       const results = await runProbe(env, Date.now(), 'http', colo);
       return Response.json(results);
+    }
+    if (url.pathname === '/telegram') {
+      return processWebhook(request, {
+        secret: env.TELEGRAM_WEBHOOK_SECRET,
+        allowedUserId: env.TELEGRAM_ALLOWED_USER_ID,
+        notifier: new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID),
+        state: pendingState,
+        now: Date.now(),
+      });
     }
     return new Response('Not found', { status: 404 });
   },

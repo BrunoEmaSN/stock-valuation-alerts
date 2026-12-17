@@ -13,7 +13,8 @@
     "backtest": "tsx tools/backtest.ts",
     "experiment": "tsx tools/experiment.ts",
     "research": "tsx tools/research.ts",
-    "trend": "tsx tools/trend.ts"
+    "trend": "tsx tools/trend.ts",
+    "webhook": "tsx tools/set-webhook.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
