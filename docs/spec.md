@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.9 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.10 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -87,6 +87,15 @@ Quedan anotadas; no entran en la primera versión (las cíclicas ya usan EV/EBIT
 - Usar la **mediana** histórica ± una banda en lugar de percentiles.
 - Ponderar más los años recientes.
 - Cíclicas: usar el promedio de varios años de ganancias (estilo CAPE) en lugar del último año.
+
+### 3.4 Valor intrínseco y margen de seguridad **[PENDIENTE 2026-12-17: armar la spec]**
+Hoy el sistema hace valuación **relativa** (frente a su propia historia): no estima un valor intrínseco ni un margen de
+seguridad, y el horizonte de largo plazo solo aparece en el pie de los mensajes. Queda pendiente escribir una propuesta,
+para decidir antes de programar:
+- Valor intrínseco por flujo de caja descontado simple a 10 años (flujo libre de 12 meses, crecimiento conservador fijado
+  de antemano, tasa = bono a 10 años + prima de la empresa).
+- Margen de seguridad = (valor intrínseco − precio) / valor intrínseco, mostrado en cada acción completa.
+- Primero como contexto (sin decidir) durante la semana en sombra; después decidir si "barata" exige además un margen mínimo.
 
 ## 4. Datos
 
@@ -197,6 +206,12 @@ de categorías, delatarían la cartera (un mensaje el día en que solo una acci�
   enviados, incluidos los `message_id` y horas de envío de los botones (§6.6). El Worker, que quita los botones, necesita
   la misma clave como secreto de Cloudflare.
 - Prueba: con y sin cartera, el estado público que deja una corrida es idéntico.
+- **Archivos en la rama `estado` [DECIDIDA 2026-12-17]:** `public.json` (parte pública), `private.enc` (parte privada,
+  `v1:` + base64 de iv ‖ cifrado) y `fichas.json` (última evaluación de cada acción de la lista, para "Ver detalle"; si
+  una acción no respondió, conserva la anterior). Clave nueva: `npm run state-key`. Los mensajes con botones quedan
+  anotados 48 h (después ya no hay botones que quitar).
+- **Orden de una corrida:** leer estado → evaluar → mandar → guardar. Si un envío a Telegram falla, la corrida falla sin
+  guardar y el segundo disparo reintenta: puede repetir un mensaje, pero nunca pierde un aviso.
 | Opción | A favor | En contra |
 |---|---|---|
 | **JSON en una rama aparte `estado`**, con commit del workflow (`GITHUB_TOKEN` con `contents: write`) | Simple, sin credenciales extra. Historial de categorías auditable. Probable actividad contra la desactivación. | Público; un commit por día (fuera de `main`) |
@@ -343,6 +358,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-17 · v0.10 · Workflow diario implementado (`.github/workflows/diario.yml`, `npm run daily`): archivos de la rama `estado`, guardar solo después de mandar, botones anotados 48 h. Pendiente §3.4 (valor intrínseco y margen de seguridad).
 - 2026-12-17 · v0.9 · Se mantienen el mínimo de 60 meses y el tope de 20 % (decisión de Bruno). Adaptadores implementados (SEC, Yahoo, Tiingo, Tesoro, `^TNX`); Alpha Vantage no trae desdoblamientos: propuesta de sacarla (abierta). Yahoo dio 429 desde la máquina de desarrollo. Validación parcial de Coca-Cola (EV +0,25 %). YPF: USD en XBRL solo desde ~2020.
 - 2026-12-17 · v0.8 · Decisiones de implementación del núcleo (§11.2): cifras presentadas estrictamente antes del día del precio; capitalización en base actual con lista de desdoblamientos y acciones por unidad por fecha; EV exige deuda y caja. Estado partido en público y privado cifrado (`STATE_KEY`), porque las fechas de mensajes delatarían la cartera. Mensual: primera corrida programada del mes, sin contar mensuales anteriores; un solo mensaje si coincide con novedades. Acción sin respuesta de las fuentes: conserva categoría y no avisa. Errores de configuración (incluida lista < 3). Abierta: mínimo de 60 meses frente al tope de 20 %. Decisión de Bruno.
 - 2026-12-18 · v0.7 · Resultado de la prueba desde GitHub (§12): SEC, Yahoo, Tesoro y Alpha Vantage responden; FRED no, y se saca de las fuentes de la tasa (queda Tesoro → Yahoo `^TNX`). Decisión de Bruno.

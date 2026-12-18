@@ -28,6 +28,8 @@ export interface PrivateState {
   lastOtherMessageDay?: string;
   /** fecha local del último mensaje de cualquier tipo */
   lastMessageDay?: string;
+  /** mensajes con botones "Ver detalle" todavía sin quitar (spec §6.6): los maneja la app */
+  buttonMessages?: { messageId: number; sentAt: number }[];
 }
 
 export interface RunState {

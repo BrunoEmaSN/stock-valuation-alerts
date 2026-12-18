@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "report": "tsx --env-file-if-exists=.dev.vars tools/report.ts"
+    "report": "tsx --env-file-if-exists=.dev.vars tools/report.ts",
+    "daily": "tsx tools/daily.ts",
+    "state-key": "tsx tools/state-key.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

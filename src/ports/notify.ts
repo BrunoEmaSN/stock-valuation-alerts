@@ -12,7 +12,8 @@ export interface SendOptions {
 }
 
 export interface NotifierPort {
-  send(text: string, opts?: SendOptions): Promise<void>;
+  /** Devuelve el id del mensaje enviado (para quitarle los botones después). */
+  send(text: string, opts?: SendOptions): Promise<{ messageId: number }>;
   /** Responde al toque de un botón (quita el "cargando" del cliente) con un aviso corto opcional. */
   answerCallback(callbackId: string, text?: string): Promise<void>;
   /** Saca los botones de un mensaje ya enviado (para que no se registre dos veces la misma decisión). */

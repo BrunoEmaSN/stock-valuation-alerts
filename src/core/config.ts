@@ -107,6 +107,8 @@ export interface AlertsConfig {
   buttonsPerRow: number;
   /** horas tras las que se quitan los botones "Ver detalle" (spec §6.6) */
   buttonTtlHours: number;
+  /** horas que un mensaje con botones queda anotado en el estado privado (después ya no hay nada que quitar) */
+  buttonStateKeepHours: number;
 }
 
 export const ALERTS_CONFIG: AlertsConfig = {
@@ -120,4 +122,5 @@ export const ALERTS_CONFIG: AlertsConfig = {
   maxMessageChars: 4096,
   buttonsPerRow: 2,
   buttonTtlHours: 5,
+  buttonStateKeepHours: 48,
 };

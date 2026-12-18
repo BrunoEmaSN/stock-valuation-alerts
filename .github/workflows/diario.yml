@@ -1,0 +1,51 @@
+# Corrida diaria (spec §5): de lunes a viernes a las 08:17 y 08:47 de Argentina (11:17 y 11:47 UTC). El segundo disparo
+# no hace nada si el primero terminó. "Run workflow" = corrida a mano (siempre manda el resumen completo).
+# Los registros son PÚBLICOS: el script solo imprime conteos.
+name: diario
+on:
+  schedule:
+    - cron: '17,47 11 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write # para subir la rama `estado`
+concurrency:
+  group: diario
+  cancel-in-progress: false
+jobs:
+  evaluar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Traer la rama estado (o crearla vacía la primera vez)
+        run: |
+          if git ls-remote --exit-code --heads origin estado >/dev/null; then
+            git fetch --depth=1 origin estado
+            git worktree add .estado FETCH_HEAD
+            git -C .estado switch -c estado
+          else
+            git worktree add --orphan -b estado .estado
+          fi
+      - name: Evaluar y avisar
+        env:
+          STATE_DIR: .estado
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          PORTFOLIO: ${{ secrets.PORTFOLIO }}
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+        run: npm run daily --silent
+      - name: Guardar el estado (un commit por corrida que cambió algo)
+        run: |
+          cd .estado
+          git add -A
+          if git diff --cached --quiet; then echo "Sin cambios en el estado."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "estado $(date -u +%F)"
+          git push -q origin estado
