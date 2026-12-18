@@ -1,6 +1,6 @@
 /**
  * Tablas de 10 ejercicios para el informe a pedido (spec §6.7): resultados, retorno sobre el capital invertido, flujo de
- * caja libre y adónde fue el flujo libre. Puro. Usa las mismas cuentas que el valor intrínseco (§3.4), así que la tabla y
+ * caja libre, adónde fue el flujo libre y gestión del capital. Puro. Usa las mismas cuentas que el valor intrínseco (§3.4), así que la tabla y
  * el valor nunca se contradicen. Un dato que la SEC no trae queda en `null` (se muestra "—"), nunca en 0.
  */
 import type { ReportConfig, ValuationConfig } from '../config';
@@ -81,6 +81,21 @@ export interface AllocationRow {
   total: N;
 }
 
+/**
+ * Gestión del capital (spec §6.7): cifras sin juicio (no hay umbrales de "bueno" o "malo"). La dilución está en
+ * `income.sharesGrowth`.
+ */
+export interface ManagementRow {
+  /** deuda − caja e inversiones (negativa = más caja que deuda); sin arrendamientos */
+  netDebt: N;
+  /** deuda neta / EBITDA; null si el EBITDA es ≤ 0 */
+  netDebtToEbitda: N;
+  /** EBIT / intereses; null si no hay intereses informados o son ≤ 0 */
+  interestCoverage: N;
+  /** pagos en acciones / ganancia neta; null si la ganancia es ≤ 0 */
+  sbcToNetIncome: N;
+}
+
 export interface YearRow {
   /** cierre del ejercicio */
   end: string;
@@ -88,13 +103,14 @@ export interface YearRow {
   returns: ReturnsRow;
   cashFlow: CashFlowRow;
   allocation: AllocationRow;
+  management: ManagementRow;
 }
 
 export interface FinancialTables {
   /** ascendentes, como mucho `years` */
   years: YearRow[];
-  /** medianas de los ejercicios mostrados que tienen el dato */
-  medians: { roe: N; roic: N; reinvestmentRate: N; growth: N };
+  /** medianas de los ejercicios mostrados que tienen el dato (la del total es la mediana de los totales, no la suma) */
+  medians: { roe: N; roic: N; reinvestmentRate: N; growth: N; allocation: AllocationRow; management: ManagementRow };
 }
 
 const div = (a: N, b: N): N => (a === null || b === null || b === 0 ? null : a / b);
@@ -190,6 +206,7 @@ export function financialTables(known: FactsByTag, cfg: ValuationConfig, report:
     const fcf = r.cashFlow.fcf;
     const share = (x: N): N => (fcf !== null && fcf > 0 ? div(x, fcf) : null);
     const netDebtRepayment = prev && prev.returns.debt !== null && r.returns.debt !== null ? prev.returns.debt - r.returns.debt : null;
+    const netDebt = r.returns.debt === null || r.returns.cash === null ? null : r.returns.debt - r.returns.cash;
     const parts = [r.cashFlow.expansionCapex, r.flows.acquisitions, r.flows.buybacks, netDebtRepayment, r.flows.dividends].map(share);
     rows.push({
       end: r.end,
@@ -212,6 +229,12 @@ export function financialTables(known: FactsByTag, cfg: ValuationConfig, report:
         dividends: parts[4] ?? null,
         total: parts.every((x) => x === null) ? null : parts.reduce<number>((s, x) => s + (x ?? 0), 0),
       },
+      management: {
+        netDebt,
+        netDebtToEbitda: divPos(netDebt, inc.ebitda),
+        interestCoverage: divPos(inc.ebit, inc.interestExpense),
+        sbcToNetIncome: divPos(r.cashFlow.sbc, inc.netIncome),
+      },
     });
   });
   return {
@@ -221,6 +244,20 @@ export function financialTables(known: FactsByTag, cfg: ValuationConfig, report:
       roic: med(rows.map((r) => r.returns.roic)),
       reinvestmentRate: med(rows.map((r) => r.returns.reinvestmentRate)),
       growth: med(rows.map((r) => r.returns.growth)),
+      allocation: {
+        expansionCapex: med(rows.map((r) => r.allocation.expansionCapex)),
+        acquisitions: med(rows.map((r) => r.allocation.acquisitions)),
+        buybacks: med(rows.map((r) => r.allocation.buybacks)),
+        netDebtRepayment: med(rows.map((r) => r.allocation.netDebtRepayment)),
+        dividends: med(rows.map((r) => r.allocation.dividends)),
+        total: med(rows.map((r) => r.allocation.total)),
+      },
+      management: {
+        netDebt: med(rows.map((r) => r.management.netDebt)),
+        netDebtToEbitda: med(rows.map((r) => r.management.netDebtToEbitda)),
+        interestCoverage: med(rows.map((r) => r.management.interestCoverage)),
+        sbcToNetIncome: med(rows.map((r) => r.management.sbcToNetIncome)),
+      },
     },
   };
 }

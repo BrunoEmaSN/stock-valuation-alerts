@@ -49,7 +49,7 @@ export async function serveInforme(url: URL, d: InformePageDeps): Promise<Respon
     return html(errorPage('No pude leer el informe de GitHub. Probá en un rato.'), 502, 'no-store');
   }
   const parsed = informeSchema.safeParse(raw);
-  if (!parsed.success || parsed.data.ticker !== t) return html(errorPage('El informe guardado tiene una forma inesperada.'), 502, 'no-store');
+  if (!parsed.success || parsed.data.ticker !== t) return html(errorPage(`El informe guardado es de una versión anterior o tiene una forma inesperada. Pedilo de nuevo en Telegram con /informe ${t}.`), 502, 'no-store');
   // con commit el contenido no cambia nunca; sin commit, la rama puede actualizarse
   return html(informePage(parsed.data), 200, v ? 'private, max-age=86400' : 'no-cache');
 }

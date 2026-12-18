@@ -162,6 +162,8 @@ export const fichasSchema = z.object({
 
 // --- informe a pedido (spec §6.7): lo lee el Worker para armar la página ---
 const nn = num.nullable();
+const allocationSchema = z.object({ expansionCapex: nn, acquisitions: nn, buybacks: nn, netDebtRepayment: nn, dividends: nn, total: nn });
+const managementSchema = z.object({ netDebt: nn, netDebtToEbitda: nn, interestCoverage: nn, sbcToNetIncome: nn });
 const yearRowSchema = z.object({
   end: date,
   income: z.object({
@@ -208,11 +210,12 @@ const yearRowSchema = z.object({
     fcfPerShare: nn,
     fcfGrowth: nn,
   }),
-  allocation: z.object({ expansionCapex: nn, acquisitions: nn, buybacks: nn, netDebtRepayment: nn, dividends: nn, total: nn }),
+  allocation: allocationSchema,
+  management: managementSchema,
 });
 
 export const informeSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(2),
   ticker: z.string().regex(/^[A-Z][A-Z0-9-]{0,9}$/),
   name: z.string().max(200),
   cik: z.string().regex(/^\d{1,10}$/),
@@ -223,7 +226,7 @@ export const informeSchema = z.object({
   evaluation: evaluationSchema.optional(),
   tables: z.object({
     years: z.array(yearRowSchema).max(50),
-    medians: z.object({ roe: nn, roic: nn, reinvestmentRate: nn, growth: nn }),
+    medians: z.object({ roe: nn, roic: nn, reinvestmentRate: nn, growth: nn, allocation: allocationSchema, management: managementSchema }),
   }),
   dcf: z
     .object({
