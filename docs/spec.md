@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.2 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.6 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -25,42 +25,77 @@ Es un **tablero de valuación, no una señal de compra.** La evidencia es que la
   las novedades, si las hay. Cuando algo cambia, abre el informe y decide él.
 - **[DECIDIDA]** El sistema conoce **en qué empresas está invertido** (su cartera: solo los tickers) para marcarlas,
   mostrarlas siempre y avisar con prioridad cuando una cambia de categoría. Ver sección 7: la cartera es privada.
-- Lista chica: entre 3 y ~25 acciones. **[ABIERTA]** ¿Hace falta más?
+- **Tamaño de la lista [DECIDIDA 2026-12-17]:**
+  - **De 3 a 15 acciones "completas"**: evaluación con todos sus números en los mensajes.
+  - **De la 16 a la 20, "solo categoría"**: se evalúan igual (misma regla, mismo estado), pero en el mensaje aparecen
+    solo con su categoría (cara / normal / barata / sin datos), sin números. El detalle se pide con un botón (§6.6).
+  - Las acciones de la cartera son siempre "completas": si la cartera tiene más de 15, error explícito por Telegram.
+  - **Más de 20: error explícito** al cargar la lista; no se evalúa ninguna en silencio a medias (regla 4).
+  - Cuáles son completas: primero las de la cartera, después el orden de la lista de seguimiento.
 
 ## 3. Qué significa "cara" o "barata"
 
-### 3.1 Regla propuesta **[ABIERTA]**
-Se fija antes de mirar resultados y no se ajusta para que una acción "dé" lo que uno espera.
+### 3.1 Regla **[DECIDIDA 2026-12-17: historia mensual con lo que se sabía en cada momento]**
+Se fija antes de mirar resultados y no se ajusta para que una acción "dé" lo que uno espera. Los números (umbrales,
+banda, mínimos) son hipótesis y viven en `src/core/config.ts`.
 
-1. **Un múltiplo principal por empresa:**
+1. **Un múltiplo principal por empresa** (se fija en la lista de seguimiento):
    - **P/E** (precio / ganancia de los últimos 12 meses) en empresas estables.
    - **EV/EBITDA** en cíclicas o con impuestos erráticos (petroleras, mineras, empresas que cuentan en dólares y pagan impuestos en pesos).
-2. **Historia:** el mismo múltiplo a cada cierre de ejercicio de los últimos 10 años (precio de ese día / cifras de ese ejercicio).
-3. **Percentil** del múltiplo de hoy dentro de esa historia:
+2. **Historia mensual "en el momento":** para cada fin de mes de los últimos 10 años, el múltiplo = precio de cierre de
+   ese día / cifras **ya presentadas a esa fecha** (según la fecha de presentación `filed` de la SEC, no la de cierre del
+   período). Se arma exactamente igual que el múltiplo de hoy, así que son comparables y no se mira el futuro.
+   - Con trimestrales: últimos 12 meses con los 10-Q/10-K presentados hasta esa fecha.
+   - Emisores extranjeros (solo anual): el último 20-F presentado hasta esa fecha.
+   - Precio y cifras por acción ajustados por desdoblamientos de forma coherente (misma base en toda la serie).
+3. **Meses no válidos:** un mes con ganancia (o EBITDA) ≤ 0, o sin cifras presentadas, queda **fuera** de la historia.
+4. **Percentil** del múltiplo de hoy dentro de los meses válidos:
    - ≤ 25 %: **barata**.
    - ≥ 75 %: **cara**.
    - En el medio: **normal**.
-   - Menos de 5 ejercicios válidos o múltiplo no calculable (ganancia ≤ 0): **sin datos**, con el motivo.
-4. **Histéresis** de 5 puntos: para salir de "barata" o "cara" hay que cruzar el umbral más la banda. Evita avisos de ida y vuelta.
+   - **Sin datos**, con el motivo, si: el múltiplo de hoy no se puede calcular (ganancia ≤ 0); hay menos de **60 meses
+     válidos**; o más del **20 %** de los meses de la ventana quedaron fuera (esa historia no representa a la empresa).
+5. **Histéresis** de 5 puntos: para salir de "barata" o "cara" hay que cruzar el umbral más la banda. Evita avisos de ida y vuelta.
+
+Por qué mensual y no por cierre de ejercicio (la versión v0): con 10 puntos anuales los percentiles van de a 10 puntos
+(la histéresis casi no actúa), y comparar el múltiplo de hoy (últimos 12 meses, precio de hoy) contra "precio al cierre /
+cifras de ese ejercicio" usaba cifras que ese día todavía no se habían publicado (2-3 meses después): mirar el futuro.
+Con ~120 meses los percentiles son finos y cada punto se construye igual que el de hoy.
 
 ### 3.2 Contexto que se muestra pero no decide
 - **Crecimiento implícito** (modelo de Gordon): crecimiento anual perpetuo que el precio da por hecho, con
   r = bono de EE.UU. a 10 años + una prima por empresa. Responde "¿qué tiene que pasar para que este precio tenga sentido?".
 - Otros múltiplos: P/E, EV/EBITDA, rendimiento del flujo de caja libre y P/B.
 
-### 3.3 Alternativas a considerar **[ABIERTA]**
+### 3.3 Alternativas para después **[DECIDIDA 2026-12-17: fuera de la v1]**
+Quedan anotadas; no entran en la primera versión (las cíclicas ya usan EV/EBITDA).
 - Comparar también contra **empresas del mismo sector**, no solo contra la propia historia.
-- Usar la **mediana** histórica ± una banda en lugar de percentiles (con 10 puntos, los percentiles son gruesos).
+- Usar la **mediana** histórica ± una banda en lugar de percentiles.
 - Ponderar más los años recientes.
 - Cíclicas: usar el promedio de varios años de ganancias (estilo CAPE) en lugar del último año.
 
 ## 4. Datos
 
-| Dato | Fuente propuesta | Estado |
+### 4.1 Fuentes **[DECIDIDA 2026-12-17: varias fuentes por dato, en orden, detrás de un puerto]**
+Si una fuente no responde o su respuesta no pasa la validación (`zod`), se prueba la siguiente. Cada resultado guarda
+de qué fuente salió. Si ninguna responde, esa acción queda en "sin datos" ese día (no se inventa ni se reusa en silencio).
+
+| Dato | Orden de fuentes | Probado (2026-12-17): máquina del usuario / GitHub Actions |
 |---|---|---|
-| Balances (ganancia, EBITDA, flujo de caja, deuda, caja, acciones) | SEC EDGAR `companyfacts` (XBRL, oficial y gratuito) | Probado en el prototipo |
-| Precio de hoy e historia de precios | Yahoo Finance (API de gráficos) | Funciona, pero **no es oficial**: puede cortarse sin aviso. **[ABIERTA]** buscar alternativa |
-| Bono de EE.UU. a 10 años | Yahoo `^TNX` | Igual que arriba. Alternativa oficial: Tesoro de EE.UU. (sin verificar) |
+| Balances (ganancia, EBITDA, flujo de caja, deuda, caja, acciones), con su fecha de presentación (`filed`) | 1. SEC EDGAR `companyfacts` (oficial). Sin alternativa gratuita equivalente: si falla, "sin datos" y se reintenta al día siguiente | Sí (prototipo) |
+| Precio de hoy e historia mensual de 10 años | 1. Yahoo (API de gráficos, no oficial, sin clave) · 2. Alpha Vantage `TIME_SERIES_MONTHLY_ADJUSTED` (clave gratuita; ~25 pedidos/día según terceros: alcanza para 15 acciones con 1 pedido cada una) · 3. Tiingo (clave gratuita; ~1.000 pedidos/día según terceros) | Yahoo: sí / sí, **pero solo con un User-Agent de navegador** (con el de curl, 429). Alpha Vantage: sí / sí, con la clave `demo` (solo IBM); con clave propia, sin probar. Tiingo: sin probar (pide clave) |
+| Bono de EE.UU. a 10 años | 1. Tesoro de EE.UU. (CSV oficial de tasas diarias, columna "10 Yr") · 2. FRED `DGS10` (CSV sin clave) · 3. Yahoo `^TNX` | Tesoro: sí / sí. FRED: sí (al reintentar) / **no** (error HTTP/2 y, con HTTP/1.1, sin respuesta en 30 s). Yahoo `^TNX`: sí / sí |
+
+Descartadas: **Stooq** (desde 2026 pide clave por captcha y bloquea pedidos automáticos: verificado, devuelve una página
+de verificación); **Finnhub** (sin historia de precios en el plan gratuito, según terceros).
+
+Reglas de precio:
+- **Nunca usar precios ajustados por dividendos** (el "adjusted close"): bajan los precios viejos y deforman el múltiplo
+  histórico. Solo ajuste por desdoblamientos, o precio sin ajustar con la cantidad de acciones de ese momento (coherente).
+- Las claves de Alpha Vantage y Tiingo van como secretos de GitHub (`ALPHAVANTAGE_KEY`, `TIINGO_KEY`), opcionales: sin
+  clave, esa fuente se saltea.
+- Los límites de los planes gratuitos se vuelven a verificar al implementar (§9.5): los de arriba vienen de comparativas
+  de terceros, no de las páginas de precios.
 
 ### Limitaciones conocidas
 - **Emisores extranjeros (20-F/40-F, como YPF):** solo el informe anual viene en XBRL; los trimestrales (6-K) no. Las
@@ -77,8 +112,9 @@ Se fija antes de mirar resultados y no se ajusta para que una acción "dé" lo q
 
 ### Diseño
 Un único workflow diario de GitHub Actions hace todo: baja los balances de la SEC y los precios, arma las fichas,
-evalúa, manda el Telegram y guarda el estado (la última categoría de cada acción y la fecha del último resumen semanal).
-No interviene el Worker. El Worker y D1 quedan en el esqueleto por si más adelante hacen falta comandos o tiempo real.
+evalúa, manda el Telegram y guarda el estado (último día procesado, última categoría de cada acción y fecha del último mensaje).
+El Worker no evalúa nada: solo atiende el botón "Ver detalle" (§6.6) y, si hace falta, el respaldo de §12. D1 queda
+en el esqueleto sin uso.
 
 - **Horario [DECIDIDA]:** de **lunes a viernes**, entre las **8 y las 9 de Argentina** (11:00-12:00 UTC; Argentina no
   cambia de hora). Wall Street abre a las 11:30 de Argentina en el invierno de EE.UU. y a las 10:30 en su verano: queda
@@ -113,7 +149,7 @@ cuenta (documentación de Cloudflare, 2026-12-17). Los ~5 MB de la SEC no entran
 ### Desventajas y mitigaciones
 | Riesgo | Mitigación |
 |---|---|
-| El cron se atrasa o, con carga alta, GitHub descarta la ejecución | Minuto raro (:37). Un día perdido se compensa al siguiente (se compara contra la última categoría guardada). |
+| El cron se atrasa o, con carga alta, GitHub descarta la ejecución | Minutos alejados de la hora en punto (:17 y :47) y dos disparos. Un día perdido se compensa al siguiente (se compara contra la última categoría guardada). |
 | **Repo público: los crons se desactivan tras 60 días sin actividad** (falla en silencio). Que el cron corra NO cuenta como actividad. | Cada corrida hace un commit del estado (al menos guarda el día procesado), que probablemente cuenta como actividad (**sin verificar**). Además, el mensaje mensual garantizado (sección 6) funciona como testigo: si pasa un mes sin ningún mensaje, algo se cortó. |
 | Registros públicos | Registros mínimos ("OK, N acciones"), sin cifras ni categorías. La lista ya es pública. |
 | Sin comandos instantáneos por Telegram | Botón "Run workflow". |
@@ -130,11 +166,12 @@ Contenido: último día procesado, última categoría de cada acción de la list
 | Caché de Actions | Sin commits | Se borra a los 7 días sin uso; no sirve para estado |
 | D1 por la API de Cloudflare | Privado | Token de Cloudflare con escritura en GitHub |
 
-Si el estado se pierde, la consecuencia es benigna: llega un resumen completo de más.
+Si el estado se pierde, la consecuencia es benigna: llega, por única vez, un resumen completo de más.
 
 ### Secretos (en GitHub)
 `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email", lo exige la SEC) y `PORTFOLIO` (tickers de
-la cartera separados por coma, p. ej. `KO,YPF`).
+la cartera separados por coma, p. ej. `KO,YPF`). Opcionales: `ALPHAVANTAGE_KEY`, `TIINGO_KEY`.
+En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`.
 
 ## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado]**
 
@@ -144,8 +181,10 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    - una acción de la lista **entra en "barata"**;
    - una acción **de tu cartera cambia de categoría**, cualquiera que sea el cambio (por ejemplo, pasa a "cara");
    - una acción de tu cartera **pasa a "sin datos"** (pérdidas, datos viejos o un desdoblamiento sin resolver).
-   El resto de los cambios (una acción que no tenés y que sale de "barata" o pasa a "cara") se guarda sin avisar.
-   **[ABIERTA menor]** ¿Avisar también cuando una acción que no tenés sale de "barata"?
+   El resto de los cambios (una acción que no tenés y que pasa a "cara", etc.) se guarda sin avisar.
+   - **Aviso aparte [DECIDIDA 2026-12-17]:** cuando una acción que no tenés **sale de "barata"**, llega un mensaje
+     separado el mismo día, **silencioso** (Telegram `disable_notification`: sin sonido ni vibración). No cuenta para el
+     mensaje mensual garantizado como "novedad", pero sí como mensaje enviado.
 2. **Mensaje mensual garantizado:** el primer día hábil de cada mes, si en los **30 días anteriores no salió ningún
    mensaje**, llega uno con este formato:
    - "Nada nuevo: ninguna acción de tu lista está barata" (o las que lo están);
@@ -154,11 +193,36 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    Sirve de resumen y de testigo de que el sistema sigue vivo. Así nunca pasan más de ~30 días sin un mensaje.
 3. **Errores:** si una corrida no puede evaluar (la SEC o Yahoo caídos), no manda novedades falsas. Si falla 3 días
    hábiles seguidos, manda un único aviso de problema.
-4. **Formato:** las empresas de tu cartera van primero y marcadas (💼). Cada acción muestra categoría, precio, múltiplo
-   principal frente a la mediana histórica y el percentil, crecimiento implícito y alertas de calidad de datos.
+4. **Formato [DECIDIDA 2026-12-17: ordenado por urgencia]:** el mensaje agrupa las acciones según cuánto conviene
+   revisarlas y qué riesgo hay en no mirarlas. Cada grupo lleva en el título cuántas tiene, y solo aparece si tiene alguna:
+   1. 🔴 **Revisar hoy (N)** — de tu cartera: pasa a "sin datos" (pérdidas, datos rotos) o pasa a "cara".
+   2. 🟠 **Para mirar (N)** — de tu cartera: cualquier otro cambio de categoría; de toda la lista: entra en "barata".
+   3. ⚪ **Sin cambios (N)** — solo en el mensaje mensual y en la corrida a mano: el resto, en una línea por acción.
+
+   Dentro de cada grupo: primero la cartera (💼), después por percentil más extremo (más lejos de 50 %). Las acciones
+   16-20 van al final de su grupo, solo con la categoría. "Revisar" no es "vender" ni "comprar": es abrir el informe.
+   Cada acción "completa" muestra categoría, precio, múltiplo principal frente a la mediana histórica y el percentil,
+   crecimiento implícito y alertas de calidad de datos.
    Pie fijo: "Tablero, no señal de compra". Se dice "barata frente a su historia", no "para invertir": que una acción
    esté barata no la convierte en buena compra (ver los casos de YPF y de las cíclicas).
 5. **Corrida a mano:** botón "Run workflow" de GitHub (también desde la app). Siempre manda el resumen completo.
+6. **Botón "Ver detalle" [DECIDIDA 2026-12-17]** en cada acción 16-20 (botón de Telegram bajo el mensaje). Al tocarlo
+   llegan sus números (los mismos que una acción completa).
+   - Lo atiende el **Worker** (webhook de Telegram): GitHub Actions no puede recibir botones. El Worker lee la ficha ya
+     calculada que el workflow dejó en la rama `estado` (datos públicos, nunca la cartera) y responde. No recalcula ni
+     baja nada de la SEC (entra en los 10 ms de CPU; a verificar al implementar).
+   - Seguridad: el webhook exige el `secret_token` de Telegram (encabezado `X-Telegram-Bot-Api-Secret-Token`) y solo
+     responde al `TELEGRAM_CHAT_ID` configurado.
+   - La respuesta dice de qué día son los números (los de la última corrida).
+   - **Vencimiento [DECIDIDA 2026-12-17]: los botones desaparecen a las 5 h** de enviado el mensaje (parámetro en
+     `src/core/config.ts`). El mensaje queda; solo se le quitan los botones (`editMessageReplyMarkup` de Telegram).
+     - Al enviar, el workflow guarda en la rama `estado` el `message_id` y la hora de envío (no son datos sensibles).
+     - **Cron del Worker** (1 de los 5 crons gratuitos de la cuenta), cada hora entre las 13 y las 15 de Argentina: a
+       los mensajes con 5 h o más que todavía tienen botones se los quita. Es el mismo cron del respaldo de §12.
+     - **Respaldo al tocar:** si el cron falló y se toca un botón vencido, el Worker no muestra el detalle, responde
+       "Venció (pasaron más de 5 h)" y quita los botones en ese momento. Así el vencimiento se cumple siempre.
+     - Sin verificar: si Telegram limita en el tiempo la edición de botones de un mensaje propio (para borrar mensajes
+       el límite conocido es 48 h). Se confirma en la documentación de la API al implementar.
 
 ## 7. Configuración
 
@@ -173,44 +237,63 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
   - Límite aceptado: la lista pública incluye tus empresas entre otras, pero no dice cuáles tenés.
 - Los umbrales de la regla van en `src/core/config.ts`, y cada evaluación guarda la versión de los parámetros.
 
-## 8. Alertas de calidad de datos (indicios que se muestran, no se corrigen)
+## 8. Alertas de calidad de datos (indicios que se muestran, no se corrigen) **[DECIDIDA 2026-12-17]**
 
 - Solo datos anuales (emisor extranjero).
 - Ganancia neta negativa (el P/E no aplica).
 - Tasa de impuesto fuera de [0 %, 45 %]: posibles cargos o beneficios únicos.
 - Flujo operativo que cambió ≥ 50 % contra el año anterior: posibles pagos o cobros únicos.
 - Cantidad de acciones que cambió ≥ 5 % en un año: posible desdoblamiento o emisión (revisar el ADR).
-- Datos viejos: más de 140 días (trimestrales) o 480 días (solo anual) desde el último período informado.
+- Datos viejos: más de 140 días (trimestrales) o 480 días (solo anual) desde el **fin** del último período informado.
+  Se mide así (y no desde la fecha de presentación) porque lo que importa para valuar es qué tan vieja es la información.
 
 ## 9. Criterios de aceptación
 
-1. Con datos reales, Coca-Cola reproduce el cálculo hecho a mano el 2026-12-17: P/E ≈ 27,4, EV ≈ USD 427.700 M,
-   categoría normal. Cualquier diferencia se explica.
+1. Con datos reales, Coca-Cola reproduce el cálculo hecho a mano el 2026-12-17: P/E ≈ 27,4 y EV ≈ USD 427.700 M.
+   Cualquier diferencia se explica. La categoría no es un objetivo: es la que dé la regla de §3.1 (el "normal" del
+   cálculo a mano salió del método por cierres de ejercicio, ya descartado), y se explica.
 2. Ningún cálculo usa información posterior al momento evaluado: hay tests con datos futuros basura.
-3. Cada regla tiene tests de casos borde (historia corta, ganancia negativa, ADR, emisor extranjero, umbrales e
-   histéresis) y una mutación a propósito que algún test detecta.
+3. Cada regla tiene tests de casos borde (historia corta, ganancia negativa, meses excluidos, cifras presentadas
+   después del fin de mes, ADR y desdoblamientos, emisor extranjero, umbrales e histéresis) y una mutación a propósito que algún test detecta.
 4. Una acción con datos fallidos no borra ni pisa las demás, y un día con fallas se reintenta sin repetir avisos.
 5. Costo cero verificado contra los límites vigentes al momento de implementar.
 6. Ningún token, email ni ticker de la cartera aparece en el repo, en la rama `estado` ni en los registros de Actions.
 7. Con datos sin cambios, durante 30 días seguidos sale exactamente un mensaje (el mensual), y ninguno se repite por el
    segundo disparo del día.
+8. El botón "Ver detalle" solo responde al chat configurado y con el `secret_token` correcto, y pasadas las 5 h no
+   muestra el detalle (tests con la hora como parámetro: justo antes y justo después del vencimiento).
 
 ## 10. Riesgos
 
-- Yahoo deja de responder o bloquea a Cloudflare o a GitHub.
+- Yahoo deja de responder o bloquea a GitHub. Mitigación: fuentes de respaldo (§4.1).
 - La SEC bloquea los pedidos (falta de User-Agent o exceso de pedidos).
 - Una categoría engañosa por un cargo único no detectado. Mitigación: alertas y pie del mensaje.
 - Falsa confianza en el tablero. Mitigación: el pie de cada mensaje y esta spec.
 
 ## 11. Plan de iteración (propuesto)
 
-1. Cerrar las decisiones de las secciones 3.1 (regla) y 4 (fuente de precios).
+1. Prueba de fuentes desde GitHub (§12, paso 1).
 2. Núcleo puro: extracción de cifras, ficha, evaluación. Tests y mutaciones.
 3. Adaptadores: SEC y la fuente de precios elegida. Comando local `report` y validación contra Coca-Cola e YPF.
 4. El workflow diario de GitHub Actions (sección 5), con el estado y los avisos de Telegram. Primera corrida: verificar que Yahoo y la SEC responden desde GitHub.
 5. Una semana en "sombra" (solo mirar los avisos) antes de darlo por bueno.
 
+## 12. Pruebas en GitHub y plan de respaldo **[DECIDIDA 2026-12-17]**
+
+Lo que no se puede verificar desde la máquina del usuario se prueba primero, con un respaldo definido de antemano.
+
+| # | Qué se prueba | Cómo | Si falla (respaldo) |
+|---|---|---|---|
+| 1 | Que Yahoo, Alpha Vantage, Tesoro, FRED y la SEC respondan desde las máquinas de GitHub. **Resultado 2026-12-17** (rama `prueba-fuentes`): Yahoo, Tesoro y Alpha Vantage sí; FRED no; SEC pendiente del secreto | Workflow de prueba en una rama aparte, a mano: solo imprime código HTTP y tamaño por fuente (nada de cifras, email ni cartera). La SEC usa el secreto `SEC_USER_AGENT` | Precios: la siguiente fuente de §4.1. SEC: no tiene sustituto (el Worker no puede: 10 ms de CPU); si bloquea a GitHub, se corre `report` desde la máquina del usuario y se replantea §5 |
+| 2 | Que el commit diario en la rama `estado` evite la desactivación a los 60 días | No se puede probar rápido (son 60 días). Se observa: GitHub manda un email de aviso antes de desactivar | **Respaldo con el Worker** (ya existe en el esqueleto): un cron de Cloudflare diario llama a la API de GitHub para reactivar el workflow (si estuviera desactivado) y dispararlo. Necesita un token de GitHub de permisos mínimos (solo Actions de este repo) guardado como secreto de Cloudflare. Se arma solo si el aviso llega o si el testigo mensual falla |
+| 3 | Que el aviso salga en hora | Mirar la hora de llegada durante la semana en sombra (§11.5) | Si GitHub atrasa seguido más allá de las 9: el mismo cron del Worker (punto 2) dispara el workflow en hora, en lugar del cron de GitHub |
+| 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
+
 ## Historial
-- 2026-12-17 · v0 · borrador inicial a partir del prototipo y de los análisis a mano de Coca-Cola e YPF.
+- 2026-12-17 · v0.6 · Los botones "Ver detalle" desaparecen a las 5 h del envío: cron del Worker que los quita + control al tocar como respaldo. Decisión de Bruno.
+- 2026-12-17 · v0.5 · Lista de 3 a 15 completas + 16 a 20 solo con categoría y botón "Ver detalle" (atendido por el Worker); más de 20, error. Aviso aparte y silencioso cuando una acción que no tenés sale de barata. Mensaje ordenado por urgencia (Revisar hoy / Para mirar / Sin cambios). Datos viejos: se mantiene medir desde el fin del período. §12 aprobada. Decisión de Bruno.
+- 2026-12-17 · v0.4 · §4 decidida: varias fuentes por dato, en orden (precios: Yahoo → Alpha Vantage → Tiingo; tasa: Tesoro → FRED → Yahoo), probadas desde la máquina del usuario; Stooq descartado; nunca precios ajustados por dividendos. §9.1: la categoría de Coca-Cola deja de ser objetivo. Nueva §12: pruebas en GitHub y plan de respaldo (propuesta). Historial ordenado. Decisión de Bruno.
+- 2026-12-17 · v0.3 · §3.1 decidida: historia mensual de 10 años con las cifras ya presentadas en cada fin de mes (fecha `filed`), en lugar de 10 cierres de ejercicio (percentiles gruesos y uso de cifras aún no publicadas). Meses con ganancia ≤ 0 fuera de la historia; sin datos si < 60 meses válidos o > 20 % excluidos. §3.3 fuera de la v1. Correcciones menores en §5. Decisión de Bruno.
 - 2026-12-17 · v0.2 · horario de lunes a viernes de 8 a 9 de Argentina (dos disparos); avisos: solo novedades + mensaje mensual garantizado (reemplaza al resumen de los lunes); cartera privada (solo tickers, secreto `PORTFOLIO`); estado en la rama `estado`. Decisiones de Bruno.
 - 2026-12-17 · v0.1 · sección 5 decidida: todo en GitHub Actions (decisión de Bruno), con ventajas, desventajas y mitigaciones. Abierto: dónde guardar el estado y el horario fino.
+- 2026-12-17 · v0 · borrador inicial a partir del prototipo y de los análisis a mano de Coca-Cola e YPF.
