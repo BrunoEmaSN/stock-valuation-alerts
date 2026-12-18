@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.16 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.17 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -77,8 +77,10 @@ cifras de ese ejercicio" usaba cifras que ese día todavía no se habían public
 Con ~120 meses los percentiles son finos y cada punto se construye igual que el de hoy.
 
 ### 3.2 Contexto que se muestra pero no decide
-- **Crecimiento implícito** (modelo de Gordon): crecimiento anual perpetuo que el precio da por hecho, con
+- **[2026-12-18: fuera de los mensajes]** **Crecimiento implícito** (modelo de Gordon): crecimiento anual perpetuo que el precio da por hecho, con
   r = bono de EE.UU. a 10 años + una prima por empresa. Responde "¿qué tiene que pasar para que este precio tenga sentido?".
+  Se sigue calculando y guardando en la ficha, pero no se muestra: con el valor intrínseco (§3.4) es redundante y
+  agrega ruido. No interviene en el valor intrínseco.
 - Otros múltiplos: P/E, EV/EBITDA, rendimiento del flujo de caja libre y P/B.
 
 ### 3.3 Alternativas para después **[DECIDIDA 2026-12-17: fuera de la v1]**
@@ -346,7 +348,7 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    Dentro de cada grupo: primero la cartera (💼), después por percentil más extremo (más lejos de 50 %). Las acciones
    16-20 van al final de su grupo, solo con la categoría. "Revisar" no es "vender" ni "comprar": es abrir el informe.
    Cada acción "completa" muestra categoría, precio, múltiplo principal frente a la mediana histórica y el percentil,
-   crecimiento implícito y alertas de calidad de datos.
+   valor intrínseco con margen (§3.4) y alertas de calidad de datos.
    Pie fijo: "Tablero, no señal de compra". Se dice "barata frente a su historia", no "para invertir": que una acción
    esté barata no la convierte en buena compra (ver los casos de YPF y de las cíclicas).
 5. **Corrida a mano:** botón "Run workflow" de GitHub (también desde la app). Siempre manda el resumen completo.
@@ -469,6 +471,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.17 · El crecimiento implícito sale de los mensajes (redundante con el valor intrínseco; se sigue guardando en la ficha). Decisión de Bruno.
 - 2026-12-18 · v0.16 · §3.4 integrada a la evaluación (campo `intrinsic`, no cambia la categoría), a las fichas (validadas con zod) y a los mensajes (dos líneas por acción completa; margen en la línea compacta; alertas del cálculo solo en el informe).
 - 2026-12-18 · v0.15 · Núcleo de §3.4 implementado (`src/core/valuation/intrinsic.ts`, sin integrar todavía a la evaluación ni a los mensajes). Precisión: inventarios opcionales en el capital de trabajo (empresas sin inventario); signos de IFRS. Primera mirada con datos reales (parámetros sin tocar): Apple da crecimiento 0 % (casi no reinvierte: devuelve el flujo con recompras), Microsoft ~14,6 %, NVIDIA ~15,3 %.
 - 2026-12-18 · v0.14 · §3.4 cerrada: capex de mantenimiento = amortizaciones (tope: capex total), impuestos fuera de rango → 21 %. §6.7 decidida: informe a pedido para cualquier ticker de la SEC. Decisión de Bruno.

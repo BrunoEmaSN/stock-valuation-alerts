@@ -110,7 +110,6 @@ export function fullBlock(e: Named, ev: Evaluation, previous: Verdict | undefine
     lines.push(`${price} · ${m} ${num(ev.current ?? Number.NaN, 1)}${median} · percentil ${pct(ev.percentile ?? Number.NaN)}`);
   }
   lines.push(...intrinsicLines(ev.intrinsic));
-  if (ev.impliedGrowth !== null) lines.push(`Crecimiento implícito: ${pct1(ev.impliedGrowth)} anual`);
   for (const f of ev.flags) lines.push(`⚠️ ${flagText(f)}`);
   return lines.join('\n');
 }
