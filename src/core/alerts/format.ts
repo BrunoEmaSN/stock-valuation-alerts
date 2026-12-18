@@ -77,6 +77,8 @@ export function intrinsicFlagText(f: IntrinsicFlag): string {
       return `Sin capital de trabajo informado en ${f.years} ejercicio(s): la reinversión va sin él.`;
     case 'tax_fallback':
       return `Tasa de impuestos atípica o sin datos en ${f.years} ejercicio(s): se usó 21 %.`;
+    case 'no_acquisitions':
+      return `Sin adquisiciones informadas en ${f.years} ejercicio(s): el crecimiento va sin ellas (no compró nada o las informa con un concepto propio).`;
     case 'growth_clamped':
       return `El crecimiento calculado (${pct1(f.raw)}) se recortó a ${pct1(f.to)}.`;
   }

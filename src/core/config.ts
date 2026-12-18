@@ -76,6 +76,13 @@ export interface IntrinsicConfig {
   sensitivityDelta: number;
   /** tasa de impuestos que se usa si la efectiva sale de [flags.taxRateMin, flags.taxRateMax] (federal de EE.UU.) */
   fallbackTaxRate: number;
+  /** la reinversión suma las adquisiciones (crecimiento inorgánico), como el curso de referencia (spec §3.4.4) */
+  reinvestmentIncludesAcquisitions: boolean;
+  /**
+   * qué resta el capital invertido: 'cash' = caja e inversiones; 'marketable_securities' = solo los valores negociables
+   * corrientes, como el curso (la caja cuenta como capital del negocio) (spec §3.4.4)
+   */
+  investedCapitalDeducts: 'cash' | 'marketable_securities';
 }
 
 export const VALUATION_CONFIG: ValuationConfig = {
@@ -112,6 +119,8 @@ export const VALUATION_CONFIG: ValuationConfig = {
     minGrowthYears: 3,
     sensitivityDelta: 0.03,
     fallbackTaxRate: 0.21,
+    reinvestmentIncludesAcquisitions: true,
+    investedCapitalDeducts: 'marketable_securities',
   },
 };
 

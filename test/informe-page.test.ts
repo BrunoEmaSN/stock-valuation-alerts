@@ -67,6 +67,8 @@ describe('página del informe (núcleo)', () => {
       expect(html).toContain(`<summary>${s.replace('¿', '¿')}</summary>`);
     }
     expect(html).toContain('<th scope="col">12/2025</th>');
+    expect(html).toContain('<th scope="row">− Valores negociables</th>');
+    expect(html).toContain('<th scope="row">Tasa de reinversión (con adquisiciones)</th>');
   });
 
   it('columna de medianas solo en la asignación del flujo libre y en la gestión', () => {
@@ -85,6 +87,13 @@ describe('página del informe (núcleo)', () => {
     // si las informa algunos años (otros no compró nada o no lo informó), no se avisa
     const someYears = { ...withAcq, tables: { ...withAcq.tables, years: withAcq.tables.years.map((r, i) => (i < 8 ? { ...r, allocation: { ...r.allocation, acquisitions: null } } : r)) } };
     expect(informePage(someYears)).not.toContain('Adquisiciones: la empresa no las informa');
+  });
+
+  it('modo anterior: las etiquetas de la tabla cambian con el parámetro', () => {
+    const inf = informe();
+    const html = informePage({ ...inf, tables: { ...inf.tables, deducts: 'cash', reinvestmentIncludesAcquisitions: false } });
+    expect(html).toContain('<th scope="row">− Caja e inversiones</th>');
+    expect(html).toContain('<th scope="row">Tasa de reinversión</th>');
   });
 
   it('precio por encima del valor: margen negativo en rojo', () => {

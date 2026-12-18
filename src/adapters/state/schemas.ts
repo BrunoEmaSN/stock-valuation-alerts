@@ -54,6 +54,7 @@ const intrinsicFlagSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('no_da') }),
   z.object({ kind: z.literal('no_working_capital'), years: z.number().int() }),
   z.object({ kind: z.literal('tax_fallback'), years: z.number().int() }),
+  z.object({ kind: z.literal('no_acquisitions'), years: z.number().int() }),
   z.object({ kind: z.literal('growth_clamped'), raw: num, to: num }),
 ]);
 
@@ -192,6 +193,7 @@ const yearRowSchema = z.object({
     debt: nn,
     leases: nn,
     equity: nn,
+    deduction: nn,
     investedCapital: nn,
     roe: nn,
     roic: nn,
@@ -215,7 +217,7 @@ const yearRowSchema = z.object({
 });
 
 export const informeSchema = z.object({
-  v: z.literal(2),
+  v: z.literal(3),
   ticker: z.string().regex(/^[A-Z][A-Z0-9-]{0,9}$/),
   name: z.string().max(200),
   cik: z.string().regex(/^\d{1,10}$/),
@@ -225,6 +227,8 @@ export const informeSchema = z.object({
   riskPremium: num,
   evaluation: evaluationSchema.optional(),
   tables: z.object({
+    deducts: z.enum(['cash', 'marketable_securities']),
+    reinvestmentIncludesAcquisitions: z.boolean(),
     years: z.array(yearRowSchema).max(50),
     medians: z.object({ roe: nn, roic: nn, reinvestmentRate: nn, growth: nn, allocation: allocationSchema, management: managementSchema }),
   }),

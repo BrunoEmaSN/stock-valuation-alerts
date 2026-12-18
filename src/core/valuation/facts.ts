@@ -269,6 +269,17 @@ export const CASH: readonly Recipe[] = [
   { required: ['CashAndCashEquivalents'] },
 ];
 
+/**
+ * Valores negociables corrientes (spec §3.4.4): lo que resta el capital invertido en el modo del curso. Si no se
+ * informan, la empresa no tiene (se resta 0). Los no corrientes no se restan (el curso tampoco).
+ */
+export const MARKETABLE_SECURITIES: readonly Recipe[] = [
+  { required: ['MarketableSecuritiesCurrent'] },
+  { required: ['ShortTermInvestments'] },
+  { required: ['AvailableForSaleSecuritiesDebtSecuritiesCurrent'] },
+  { required: ['CurrentInvestments'] },
+];
+
 /** Arrendamientos operativos (spec §3.4.4): se suman al capital invertido; si no se informan, van sin ellos. */
 export const LEASES: readonly Recipe[] = [
   { required: ['OperatingLeaseLiabilityNoncurrent'], optional: ['OperatingLeaseLiabilityCurrent'] },

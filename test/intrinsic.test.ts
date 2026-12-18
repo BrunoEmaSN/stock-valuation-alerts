@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { VALUATION_CONFIG as CFG, type ValuationConfig } from '../src/core/config';
+import { VALUATION_CONFIG, VALUATION_CONFIG_PREFIX, configVersion, type ValuationConfig } from '../src/core/config';
 import { addDays } from '../src/core/dates';
 import { knownBefore, type Fact } from '../src/core/valuation/facts';
 import { dcfValue, intrinsicValue, type IntrinsicInput, type IntrinsicResult, type IntrinsicValue } from '../src/core/valuation/intrinsic';
 import { evaluationSchema } from '../src/adapters/state/schemas';
-import { compactLine, detailText, fullBlock, intrinsicLines } from '../src/core/alerts/format';
+import { compactLine, detailText, fullBlock, intrinsicFlagText, intrinsicLines } from '../src/core/alerts/format';
 import { evaluate, type EvaluateInput } from '../src/core/valuation/evaluate';
 import { asFacts, entry, makeCloses, makeFacts, type CompanySpec } from './valuation.fixtures';
 
 const TODAY = '2026-12-15';
+/**
+ * Estos tests fijan la mecánica con el capital invertido que resta la caja y la reinversión sin adquisiciones (la
+ * definición anterior, que sigue siendo una opción). El modo del curso (el de VALUATION_CONFIG) se prueba aparte.
+ */
+const CFG: ValuationConfig = { ...VALUATION_CONFIG, intrinsic: { ...VALUATION_CONFIG.intrinsic, reinvestmentIncludesAcquisitions: false, investedCapitalDeducts: 'cash' } };
 const IC = CFG.intrinsic;
 
 /**
@@ -343,5 +348,63 @@ describe('valor intrínseco en la evaluación, el estado y los mensajes', () => 
     expect(compactLine(e, ev, false, true)).toMatch(/ · margen [+−-]?\d+ %$/);
     expect(compactLine(e, { ...ev, intrinsic: undefined }, false, true)).not.toContain('margen');
     expect(compactLine(e, ev, false, false)).not.toContain('margen');
+  });
+});
+
+describe('modo del curso: capital invertido sin restar la caja y reinversión con adquisiciones (§3.4.4)', () => {
+  const COURSE = VALUATION_CONFIG;
+  // deuda 200 + arrendamientos 50 + patrimonio 500 = 750; NOPAT 118,5; reinversión orgánica 34
+  const course = (spec: Partial<CompanySpec> = {}) => run(spec, {}, COURSE);
+  const withCourse = (over: Partial<ValuationConfig['intrinsic']>): ValuationConfig => ({ ...COURSE, intrinsic: { ...COURSE.intrinsic, ...over } });
+  const flows = (extra: Record<string, (y: number) => number>) => ({ extraFlows: { ...base.extraFlows, ...extra } });
+  const instants = (extra: Record<string, (y: number) => number>) => ({ extraInstants: { ...base.extraInstants, ...extra } });
+
+  it('es el modo de VALUATION_CONFIG (lo decidió Bruno el 2026-12-18)', () => {
+    expect(COURSE.intrinsic.reinvestmentIncludesAcquisitions).toBe(true);
+    expect(COURSE.intrinsic.investedCapitalDeducts).toBe('marketable_securities');
+  });
+
+  it('el capital invertido resta solo los valores negociables corrientes; la caja queda adentro', () => {
+    const v = ok(course({ ...flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: () => 0 }), ...instants({ MarketableSecuritiesCurrent: () => 30 }) }));
+    expect(v.years.every((y) => y.investedCapital === 720)).toBe(true);
+    expect(v.growthRaw).toBeCloseTo(34 / 720, 12);
+    // otro concepto (Microsoft): inversiones de corto plazo
+    const msft = ok(course({ ...flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: () => 0 }), ...instants({ ShortTermInvestments: () => 100 }) }));
+    expect(msft.years[0]?.investedCapital).toBe(650);
+    // sin valores negociables informados: no resta nada (y la caja no hace falta)
+    const none = ok(course({ cash: null, ...flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: () => 0 }) }));
+    expect(none.years[0]?.investedCapital).toBe(750);
+  });
+
+  it('la reinversión suma las adquisiciones', () => {
+    const v = ok(course(flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: () => 20 })));
+    expect(v.years.every((y) => y.reinvestment === 54)).toBe(true);
+    expect(v.growthRaw).toBeCloseTo(54 / 750, 12);
+    expect(v.flags.map((f) => f.kind)).not.toContain('no_acquisitions');
+    // un año grande (como Whole Foods en Amazon) mueve poco la mediana de 5
+    const lumpy = ok(course(flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: (y) => (y === 2024 ? 500 : 20) })));
+    expect(lumpy.growthRaw).toBeCloseTo(54 / 750, 12);
+  });
+
+  it('sin adquisiciones informadas: van como 0 y se avisa en cuántos ejercicios', () => {
+    const v = ok(course());
+    expect(v.growthRaw).toBeCloseTo(34 / 750, 12);
+    expect(v.flags).toContainEqual({ kind: 'no_acquisitions', years: 5 });
+    const some = ok(course(flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: (y) => (y >= 2024 ? 20 : Number.NaN) })));
+    expect(some.flags).toContainEqual({ kind: 'no_acquisitions', years: 3 });
+    // con el parámetro apagado, ni las suma ni avisa
+    const off = ok(run(flows({ PaymentsToAcquireBusinessesNetOfCashAcquired: () => 20 }), {}, withCourse({ reinvestmentIncludesAcquisitions: false })));
+    expect(off.years[0]?.reinvestment).toBe(34);
+    expect(off.flags.map((f) => f.kind)).not.toContain('no_acquisitions');
+  });
+
+  it('cada modo tiene su versión de parámetros', () => {
+    const v = (c: ValuationConfig) => configVersion(VALUATION_CONFIG_PREFIX, c);
+    expect(v(COURSE)).not.toBe(v(CFG));
+    expect(v(withCourse({ reinvestmentIncludesAcquisitions: false }))).not.toBe(v(COURSE));
+  });
+
+  it('texto del aviso', () => {
+    expect(intrinsicFlagText({ kind: 'no_acquisitions', years: 2 })).toContain('2 ejercicio(s)');
   });
 });

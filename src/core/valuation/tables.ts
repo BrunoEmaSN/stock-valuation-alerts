@@ -6,7 +6,7 @@
 import type { ReportConfig, ValuationConfig } from '../config';
 import { daysBetween } from '../dates';
 import { CASH, DEBT, EQUITY, LEASES, TAGS, WORKING_CAPITAL, annualEnds, annualOn, instantOn, type FactsByTag } from './facts';
-import { growthYear, signedAnnual, taxRate } from './intrinsic';
+import { growthYear, investedCapitalOn, signedAnnual, taxRate } from './intrinsic';
 import { median } from './stats';
 
 type N = number | null;
@@ -38,11 +38,14 @@ export interface ReturnsRow {
   /** EBIT × (1 − tasa); con la tasa de respaldo si la efectiva sale de rango (`taxFallback`) */
   nopat: N;
   taxFallback: boolean;
+  /** caja e inversiones (para la deuda neta) */
   cash: N;
   debt: N;
   leases: N;
   equity: N;
-  /** deuda + arrendamientos + patrimonio − caja */
+  /** lo que resta el capital invertido: caja o valores negociables, según `FinancialTables.deducts` */
+  deduction: N;
+  /** deuda + arrendamientos + patrimonio − `deduction` (la misma cuenta que el valor intrínseco) */
   investedCapital: N;
   /** ganancia neta / patrimonio */
   roe: N;
@@ -107,6 +110,10 @@ export interface YearRow {
 }
 
 export interface FinancialTables {
+  /** qué resta el capital invertido (parámetro `intrinsic.investedCapitalDeducts`) */
+  deducts: 'cash' | 'marketable_securities';
+  /** si la tasa de reinversión incluye las adquisiciones (parámetro `intrinsic.reinvestmentIncludesAcquisitions`) */
+  reinvestmentIncludesAcquisitions: boolean;
   /** ascendentes, como mucho `years` */
   years: YearRow[];
   /** medianas de los ejercicios mostrados que tienen el dato (la del total es la mediana de los totales, no la suma) */
@@ -151,7 +158,7 @@ function rawYear(known: FactsByTag, end: string, cfg: ValuationConfig) {
   const fcf = ocf === null || maintenanceCapex === null ? null : ocf - maintenanceCapex - (sbc ?? 0);
   const t = taxRate(known, end, cfg);
   const g = growthYear(known, end, cfg).year;
-  const investedCapital = debt === null || equity === null || cash === null ? null : debt + (leases ?? 0) + equity - cash;
+  const ic = investedCapitalOn(known, end, cfg);
   const eps = divPos(netIncome, dilutedShares);
 
   return {
@@ -175,7 +182,8 @@ function rawYear(known: FactsByTag, end: string, cfg: ValuationConfig) {
       debt,
       leases,
       equity,
-      investedCapital,
+      deduction: ic?.deduction ?? null,
+      investedCapital: ic?.value ?? null,
       roe: divPos(netIncome, equity),
       roic: g?.roic ?? null,
       reinvestmentRate: g?.reinvestmentRate ?? null,
@@ -238,6 +246,8 @@ export function financialTables(known: FactsByTag, cfg: ValuationConfig, report:
     });
   });
   return {
+    deducts: cfg.intrinsic.investedCapitalDeducts,
+    reinvestmentIncludesAcquisitions: cfg.intrinsic.reinvestmentIncludesAcquisitions,
     years: rows,
     medians: {
       roe: med(rows.map((r) => r.returns.roe)),

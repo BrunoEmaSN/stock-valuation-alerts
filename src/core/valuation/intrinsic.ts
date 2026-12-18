@@ -3,7 +3,7 @@
  * la categoría. Puro. Recibe las cifras ya filtradas por fecha de presentación (`knownBefore`), así que no mira el futuro.
  */
 import type { IntrinsicConfig, ValuationConfig } from '../config';
-import { CASH, DEBT, EQUITY, LEASES, TAGS, WORKING_CAPITAL, annualEnds, annualOn, instantOn, ttm, type FactsByTag, type SignedTag } from './facts';
+import { CASH, DEBT, EQUITY, LEASES, MARKETABLE_SECURITIES, TAGS, WORKING_CAPITAL, annualEnds, annualOn, instantOn, ttm, type FactsByTag, type SignedTag } from './facts';
 import { median } from './stats';
 
 /** Por qué no hay valor intrínseco (spec §3.4.9). */
@@ -20,6 +20,7 @@ export type IntrinsicFlag =
   | { kind: 'no_da' }
   | { kind: 'no_working_capital'; years: number }
   | { kind: 'tax_fallback'; years: number }
+  | { kind: 'no_acquisitions'; years: number }
   | { kind: 'growth_clamped'; raw: number; to: number };
 
 /** Un ejercicio de la estimación del crecimiento. */
@@ -27,7 +28,7 @@ export interface GrowthYear {
   /** cierre del ejercicio */
   end: string;
   nopat: number;
-  /** capex − amortizaciones + variación del capital de trabajo */
+  /** capex − amortizaciones + variación del capital de trabajo (+ adquisiciones, si `reinvestmentIncludesAcquisitions`) */
   reinvestment: number;
   investedCapital: number;
   /** reinversión / NOPAT */
@@ -146,17 +147,32 @@ export function taxRate(known: FactsByTag, end: string, cfg: ValuationConfig): {
  * Crecimiento de un ejercicio por fundamentales: (reinversión / NOPAT) × ROIC. Fuera si falta un dato o si el NOPAT o
  * el capital invertido son ≤ 0 (la rentabilidad no tiene sentido).
  */
-export function growthYear(known: FactsByTag, end: string, cfg: ValuationConfig): { year?: GrowthYear; noWc: boolean; taxFallback: boolean } {
+/**
+ * Capital invertido al cierre `end`: deuda + arrendamientos + patrimonio − (caja e inversiones, o solo los valores
+ * negociables corrientes, según `investedCapitalDeducts`). `deduction` = lo que se restó. Sin deuda o patrimonio (o sin
+ * caja, en el modo 'cash'), no hay.
+ */
+export function investedCapitalOn(known: FactsByTag, end: string, cfg: ValuationConfig): { value: number; deduction: number } | undefined {
+  const debt = instantOn(known, DEBT, end);
+  const equity = instantOn(known, EQUITY, end);
+  const deduction = cfg.intrinsic.investedCapitalDeducts === 'cash' ? instantOn(known, CASH, end) : (instantOn(known, MARKETABLE_SECURITIES, end) ?? 0);
+  if (debt === undefined || equity === undefined || deduction === undefined) return undefined;
+  return { value: debt + (instantOn(known, LEASES, end) ?? 0) + equity - deduction, deduction };
+}
+
+export function growthYear(
+  known: FactsByTag,
+  end: string,
+  cfg: ValuationConfig,
+): { year?: GrowthYear; noWc: boolean; taxFallback: boolean; noAcquisitions: boolean } {
   const p = cfg.periods;
   const oi = annualOn(known, TAGS.operatingIncome, end, p);
   const capex = annualOn(known, TAGS.capex, end, p);
   const da = annualOn(known, TAGS.da, end, p);
-  const debt = instantOn(known, DEBT, end);
-  const cash = instantOn(known, CASH, end);
-  const equity = instantOn(known, EQUITY, end);
+  const ic = investedCapitalOn(known, end, cfg);
   const tax = taxRate(known, end, cfg);
-  if (oi === undefined || capex === undefined || da === undefined || debt === undefined || cash === undefined || equity === undefined) {
-    return { noWc: false, taxFallback: false };
+  if (oi === undefined || capex === undefined || da === undefined || ic === undefined) {
+    return { noWc: false, taxFallback: false, noAcquisitions: false };
   }
   const ar = signedAnnual(known, WORKING_CAPITAL.receivables, end, p);
   const ap = signedAnnual(known, WORKING_CAPITAL.payables, end, p);
@@ -164,12 +180,15 @@ export function growthYear(known: FactsByTag, end: string, cfg: ValuationConfig)
   const noWc = ar === undefined || ap === undefined;
   const dWc = noWc ? 0 : (ar as number) + inv + (ap as number);
   const nopat = oi * (1 - tax.rate);
-  const investedCapital = debt + (instantOn(known, LEASES, end) ?? 0) + equity - cash;
-  if (nopat <= 0 || investedCapital <= 0) return { noWc, taxFallback: tax.fallback };
-  const reinvestment = capex - da + dWc;
+  const investedCapital = ic.value;
+  // sin el dato no se sabe si no compró nada o si lo informa con un concepto propio: va como 0 y se avisa
+  const acquisitions = cfg.intrinsic.reinvestmentIncludesAcquisitions ? annualOn(known, TAGS.acquisitions, end, p) : 0;
+  const noAcquisitions = acquisitions === undefined;
+  if (nopat <= 0 || investedCapital <= 0) return { noWc, taxFallback: tax.fallback, noAcquisitions };
+  const reinvestment = capex - da + dWc + (acquisitions ?? 0);
   const reinvestmentRate = reinvestment / nopat;
   const roic = nopat / investedCapital;
-  return { year: { end, nopat, reinvestment, investedCapital, reinvestmentRate, roic, growth: reinvestmentRate * roic }, noWc, taxFallback: tax.fallback };
+  return { year: { end, nopat, reinvestment, investedCapital, reinvestmentRate, roic, growth: reinvestmentRate * roic }, noWc, taxFallback: tax.fallback, noAcquisitions };
 }
 
 /** Flujo de caja libre de los últimos 12 meses con el capex de mantenimiento (spec §3.4.3). */
@@ -201,15 +220,18 @@ export function intrinsicValue(input: IntrinsicInput, cfg: ValuationConfig): Int
   const years: GrowthYear[] = [];
   let noWc = 0;
   let taxFallback = 0;
+  let noAcquisitions = 0;
   for (const end of annualEnds(input.known, TAGS.operatingIncome, ic.growthYears, cfg.periods)) {
     const g = growthYear(input.known, end, cfg);
     if (!g.year) continue;
     years.push(g.year);
     if (g.noWc) noWc++;
     if (g.taxFallback) taxFallback++;
+    if (g.noAcquisitions) noAcquisitions++;
   }
   if (noWc) flags.push({ kind: 'no_working_capital', years: noWc });
   if (taxFallback) flags.push({ kind: 'tax_fallback', years: taxFallback });
+  if (noAcquisitions) flags.push({ kind: 'no_acquisitions', years: noAcquisitions });
   if (years.length < ic.minGrowthYears) return fail({ kind: 'few_growth_years', valid: years.length, min: ic.minGrowthYears });
 
   const growthRaw = median(years.map((y) => y.growth));
