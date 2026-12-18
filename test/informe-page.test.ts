@@ -8,6 +8,7 @@ import { serveInforme } from '../src/app/informe-page';
 import { decodePedido } from '../src/app/pedido';
 import { REPORT_CONFIG, VALUATION_CONFIG as CFG } from '../src/core/config';
 import { buildInforme, type Informe } from '../src/core/report';
+import { pct } from '../src/core/alerts/format';
 import { errorPage, informePage } from '../src/core/report-page';
 import { evaluate } from '../src/core/valuation/evaluate';
 import worker, { type Env } from '../src/index';
@@ -60,12 +61,30 @@ describe('página del informe (núcleo)', () => {
     expect(html).not.toMatch(/<script|\son\w+=|javascript:/i);
     expect(html).toContain('<span>Valor intrínseco</span>');
     expect(html).toContain(`class="kpi ${iv.value.margin >= 0 ? 'pos' : 'neg'}"`);
-    expect(html.match(/<details>/g)).toHaveLength(6);
+    expect(html.match(/<details>/g)).toHaveLength(7);
     expect(html).not.toContain('<details open');
-    for (const s of ['Resultados', 'Retorno sobre el capital invertido', 'Flujo de caja libre', '¿Dónde fue el flujo libre?', 'Cómo se llega al valor (DCF)', 'Supuestos y avisos']) {
+    for (const s of ['Resultados', 'Retorno sobre el capital invertido', 'Flujo de caja libre', '¿Dónde fue el flujo libre?', 'Gestión del capital', 'Cómo se llega al valor (DCF)', 'Supuestos y avisos']) {
       expect(html).toContain(`<summary>${s.replace('¿', '¿')}</summary>`);
     }
     expect(html).toContain('<th scope="col">12/2025</th>');
+  });
+
+  it('columna de medianas solo en la asignación del flujo libre y en la gestión', () => {
+    const html = informePage(informe());
+    expect(html.match(/<th scope="col" class="med">Mediana 2016-2025<\/th>/g)).toHaveLength(2);
+    expect(html).toContain('<th scope="row">Cobertura de intereses (EBIT / intereses)</th>');
+    // la empresa de prueba: pagos en acciones 10 / ganancia 100
+    expect(html).toMatch(/Pagos en acciones \/ ganancia neta<\/th>(<td>10 %<\/td>){10}<td class="med">10 %<\/td>/);
+    expect(html).toMatch(/Deuda neta \/ EBITDA<\/th><td>0,9×<\/td>/);
+  });
+
+  it('sin adquisiciones en el formato estándar: lo avisa (el total puede quedar corto)', () => {
+    expect(informePage(informe())).toContain('Adquisiciones: la empresa no las informa con el concepto estándar');
+    const withAcq = informe({ facts: { ...company(), extraFlows: { ...company().extraFlows, PaymentsToAcquireBusinessesNetOfCashAcquired: () => 5 } } });
+    expect(informePage(withAcq)).not.toContain('Adquisiciones: la empresa no las informa');
+    // si las informa algunos años (otros no compró nada o no lo informó), no se avisa
+    const someYears = { ...withAcq, tables: { ...withAcq.tables, years: withAcq.tables.years.map((r, i) => (i < 8 ? { ...r, allocation: { ...r.allocation, acquisitions: null } } : r)) } };
+    expect(informePage(someYears)).not.toContain('Adquisiciones: la empresa no las informa');
   });
 
   it('precio por encima del valor: margen negativo en rojo', () => {
@@ -102,8 +121,14 @@ describe('página del informe (núcleo)', () => {
   });
 
   it('sin ejercicios anuales: lo dice', () => {
-    const inf = { ...informe({ noPrice: true }), tables: { years: [], medians: { roe: null, roic: null, reinvestmentRate: null, growth: null } } };
+    const inf = { ...informe({ noPrice: true }), tables: { ...informe().tables, years: [] } };
     expect(informePage(inf)).toContain('La SEC no tiene ejercicios anuales');
+  });
+
+  it('porcentajes que redondean a 0 no muestran el signo', () => {
+    expect(pct(-0.004)).toBe('0 %');
+    expect(pct(0.004)).toBe('0 %');
+    expect(pct(-0.006)).toBe('-1 %');
   });
 
   it('página de error escapada', () => {

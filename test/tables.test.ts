@@ -157,6 +157,41 @@ describe('tablas del informe (§6.7)', () => {
     expect(last(tables({ pretax: () => -5, tax: () => 1 })).income.taxRate).toBeNull();
   });
 
+  it('gestión del capital: deuda neta, deuda neta / EBITDA, cobertura de intereses y pagos en acciones / ganancia', () => {
+    const g = last(tables()).management;
+    // 2025: deuda 300 − 10 × 12 = 180, caja 50
+    expect(g.netDebt).toBe(130);
+    expect(g.netDebtToEbitda).toBeCloseTo(130 / 170, 12);
+    expect(g.interestCoverage).toBeCloseTo(150 / 8, 12);
+    expect(g.sbcToNetIncome).toBeCloseTo(10 / 100, 12);
+    // más caja que deuda: deuda neta negativa (no se esconde)
+    expect(last(tables({ cash: () => 400 })).management.netDebtToEbitda).toBeCloseTo(-220 / 170, 12);
+  });
+
+  it('gestión: divisores ≤ 0 o datos que faltan dan null, nunca un número engañoso', () => {
+    const neg = last(tables({ operatingIncome: () => -50, da: () => 20, netIncome: () => -10 })).management;
+    expect(neg.netDebtToEbitda).toBeNull();
+    expect(neg.interestCoverage).toBeCloseTo(-50 / 8, 12);
+    expect(neg.sbcToNetIncome).toBeNull();
+    const missing = last(tables({ cash: null, omit: ['InterestExpense', 'ShareBasedCompensation'] })).management;
+    expect(missing).toEqual({ netDebt: null, netDebtToEbitda: null, interestCoverage: null, sbcToNetIncome: null });
+    expect(last(tables({ extraFlows: { ...base.extraFlows, InterestExpense: () => 0 } })).management.interestCoverage).toBeNull();
+    // intereses negativos (hay empresas que informan así los ingresos netos por intereses): sin cobertura
+    expect(last(tables({ extraFlows: { ...base.extraFlows, InterestExpense: () => -8 } })).management.interestCoverage).toBeNull();
+  });
+
+  it('medianas de la asignación: la del total es la mediana de los totales, no la suma de las medianas', () => {
+    const t = tables({ extraFlows: { ...base.extraFlows, PaymentsForRepurchaseOfCommonStock: (y) => (y >= 2022 ? 90 : 0), PaymentsOfDividends: (y) => (y <= 2019 ? 90 : 0) } });
+    const m = t.medians.allocation;
+    expect(m.buybacks).toBe(0);
+    expect(m.dividends).toBe(0);
+    expect(m.expansionCapex).toBeCloseTo(30 / 90, 12);
+    // totales: 2016-19 y 2022-25 = 139/90; 2020-21 = 49/90 ⇒ mediana 139/90 (la suma de medianas daría 49/90)
+    expect(m.total).toBeCloseTo(139 / 90, 12);
+    expect(tables({ omit: ['PaymentsToAcquireBusinessesNetOfCashAcquired'] }).medians.allocation.acquisitions).toBeNull();
+    expect(t.medians.management.interestCoverage).toBeCloseTo(150 / 8, 12);
+  });
+
   it('medianas de los ejercicios con dato', () => {
     const t = tables({ equity: (y) => (y % 2 ? 400 : 1000) });
     const roes = t.years.map((r) => r.returns.roe!).sort((a, b) => a - b);

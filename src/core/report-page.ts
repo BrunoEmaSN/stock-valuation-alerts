@@ -18,17 +18,29 @@ function scaleOf(inf: Informe): { div: number; label: string } {
 const dash = '—';
 const pctCell = (x: N): string => (x === null ? dash : pct(x));
 
-/** Una fila de tabla: nombre y una celda por ejercicio. `sub` = fila secundaria (márgenes, crecimientos). */
+/**
+ * Una fila de tabla: nombre y una celda por ejercicio. `sub` = fila secundaria (márgenes, crecimientos). `median` =
+ * celda de la columna "Mediana" (solo en las tablas que la tienen).
+ */
 interface Line {
   name: string;
   cell: (r: YearRow) => string;
   sub?: boolean;
+  median?: string;
 }
 
-function table(caption: string, years: readonly YearRow[], lines: readonly Line[], extraHead = ''): string {
-  const head = `<tr><th scope="col">${esc(caption)}</th>${years.map((r) => `<th scope="col">${esc(`${r.end.slice(5, 7)}/${r.end.slice(0, 4)}`)}</th>`).join('')}${extraHead}</tr>`;
+function table(caption: string, years: readonly YearRow[], lines: readonly Line[]): string {
+  const withMedian = lines.some((l) => l.median !== undefined);
+  const first = years[0]?.end.slice(0, 4);
+  const last = years[years.length - 1]?.end.slice(0, 4);
+  const medianHead = withMedian ? `<th scope="col" class="med">Mediana ${esc(first === last ? (first ?? '') : `${first}-${last}`)}</th>` : '';
+  const head = `<tr><th scope="col">${esc(caption)}</th>${years.map((r) => `<th scope="col">${esc(`${r.end.slice(5, 7)}/${r.end.slice(0, 4)}`)}</th>`).join('')}${medianHead}</tr>`;
   const body = lines
-    .map((l) => `<tr${l.sub ? ' class="sub"' : ''}><th scope="row">${esc(l.name)}</th>${years.map((r) => `<td>${esc(l.cell(r))}</td>`).join('')}</tr>`)
+    .map(
+      (l) =>
+        `<tr${l.sub ? ' class="sub"' : ''}><th scope="row">${esc(l.name)}</th>${years.map((r) => `<td>${esc(l.cell(r))}</td>`).join('')}` +
+        `${withMedian ? `<td class="med">${esc(l.median ?? '')}</td>` : ''}</tr>`,
+    )
     .join('');
   return `<div class="scroll"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
@@ -96,6 +108,9 @@ function notes(inf: Informe): string {
   items.push(`Fuentes: ${src}.`);
   items.push('Medianas de las tablas: 10 años. El crecimiento del valor intrínseco usa la mediana de los últimos 5.');
   items.push('Un "—" es un dato que la SEC no trae en su formato estándar (nunca se completa con 0).');
+  if (inf.tables.years.length && inf.tables.years.every((r) => r.allocation.acquisitions === null)) {
+    items.push('Adquisiciones: la empresa no las informa con el concepto estándar de la SEC (muchas grandes usan uno propio), así que el total de "¿Dónde fue el flujo libre?" puede quedar corto.');
+  }
   if (inf.evaluation) items.push(`Parámetros: ${inf.evaluation.configVersion}.`);
   return section('Supuestos y avisos', `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`);
 }
@@ -152,14 +167,27 @@ export function informePage(inf: Informe): string {
     { name: 'crecimiento', cell: (r) => pctCell(r.cashFlow.fcfGrowth), sub: true },
     { name: 'Flujo libre por acción (USD)', cell: (r) => d2(r.cashFlow.fcfPerShare) },
   ]);
-  const alloc = table('% del flujo libre', ys, [
-    { name: 'Capex de expansión', cell: (r) => pctCell(r.allocation.expansionCapex) },
-    { name: 'Adquisiciones', cell: (r) => pctCell(r.allocation.acquisitions) },
-    { name: 'Recompras', cell: (r) => pctCell(r.allocation.buybacks) },
-    { name: 'Deuda neta amortizada', cell: (r) => pctCell(r.allocation.netDebtRepayment) },
-    { name: 'Dividendos', cell: (r) => pctCell(r.allocation.dividends) },
-    { name: 'Total', cell: (r) => pctCell(r.allocation.total) },
-  ]);
+  const ma = md.allocation;
+  const alloc =
+    table('% del flujo libre', ys, [
+      { name: 'Capex de expansión (crecimiento orgánico)', cell: (r) => pctCell(r.allocation.expansionCapex), median: pctCell(ma.expansionCapex) },
+      { name: 'Adquisiciones (crecimiento inorgánico)', cell: (r) => pctCell(r.allocation.acquisitions), median: pctCell(ma.acquisitions) },
+      { name: 'Recompras', cell: (r) => pctCell(r.allocation.buybacks), median: pctCell(ma.buybacks) },
+      { name: 'Deuda neta amortizada', cell: (r) => pctCell(r.allocation.netDebtRepayment), median: pctCell(ma.netDebtRepayment) },
+      { name: 'Dividendos', cell: (r) => pctCell(r.allocation.dividends), median: pctCell(ma.dividends) },
+      { name: 'Total', cell: (r) => pctCell(r.allocation.total), median: pctCell(ma.total) },
+    ]) + '<p class="muted">La mediana del total es la de los totales de cada año (no la suma de las medianas).</p>';
+  const mm = md.management;
+  const times = (x: N): string => (x === null ? dash : `${num(x, 1)}×`);
+  const mgmt =
+    table(`Gestión del capital (${s.label})`, ys, [
+      { name: 'Deuda neta (deuda − caja)', cell: (r) => m(r.management.netDebt), median: m(mm.netDebt) },
+      { name: 'Deuda neta / EBITDA', cell: (r) => times(r.management.netDebtToEbitda), median: times(mm.netDebtToEbitda) },
+      { name: 'Cobertura de intereses (EBIT / intereses)', cell: (r) => times(r.management.interestCoverage), median: times(mm.interestCoverage) },
+      { name: 'Pagos en acciones / ganancia neta', cell: (r) => pctCell(r.management.sbcToNetIncome), median: pctCell(mm.sbcToNetIncome) },
+      { name: 'Variación de acciones diluidas', cell: (r) => pctCell(r.income.sharesGrowth), median: '' },
+    ]) +
+    '<p class="muted">Deuda neta negativa = más caja que deuda (sin contar arrendamientos). Variación de acciones positiva = dilución; negativa = las recompras achican la cantidad.</p>';
 
   const title = `${inf.ticker} · ${inf.name}`;
   return [
@@ -173,6 +201,7 @@ export function informePage(inf: Informe): string {
     ys.length ? section('Retorno sobre el capital invertido', returns) : '',
     ys.length ? section('Flujo de caja libre', cash) : '',
     ys.length ? section('¿Dónde fue el flujo libre?', alloc) : '',
+    ys.length ? section('Gestión del capital', mgmt) : '',
     dcfSection(inf, s),
     notes(inf),
     `<footer>${FOOTER}</footer>`,
@@ -199,5 +228,6 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
 th,td{padding:4px 10px;text-align:right;border-bottom:1px solid var(--line)}thead th{color:var(--muted);font-weight:600}
 tbody th{text-align:left;font-weight:500;position:sticky;left:0;background:var(--bg)}thead th:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}
 tr.sub th,tr.sub td{color:var(--muted);font-size:.8rem}tr.sub th{padding-left:22px}
+td.med,th.med{border-left:2px solid var(--line);font-weight:600}
 footer{margin-top:24px;color:var(--muted);font-size:.8rem}ul{padding-left:20px}
 `;

@@ -19,7 +19,8 @@ export function num(x: number, digits: number): string {
   }
   return f.format(x);
 }
-export const pct = (x: number): string => `${num(x * 100, 0)} %`;
+/** Porcentaje sin decimales; lo que redondea a 0 se muestra "0 %", no "-0 %". */
+export const pct = (x: number): string => `${num(Math.abs(x * 100) < 0.5 ? 0 : x * 100, 0)} %`;
 export const pct1 = (x: number): string => `${num(x * 100, 1)} %`;
 export const signedPct = (x: number): string => `${x > 0 ? '+' : ''}${pct(x)}`;
 export const dmy = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;

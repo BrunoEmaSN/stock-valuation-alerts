@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.20 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.21 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -418,6 +418,20 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
        medir con los registros del Worker. Plan B: que el workflow guarde también el HTML ya armado y el Worker solo lo
        sirva (sin CPU).
      - Montos en miles de millones, millones o dólares según el tamaño de la empresa.
+   - **Gestión del capital y medianas (decidido 2026-12-18, a partir del curso de referencia):**
+     - "¿Dónde fue el flujo libre?" suma una columna **Mediana** (de los años mostrados). La del total es la mediana de
+       los totales de cada año, no la suma de las medianas.
+     - Sección nueva **Gestión del capital**, por año y con mediana: deuda neta (deuda − caja, sin arrendamientos),
+       deuda neta / EBITDA, cobertura de intereses (EBIT / intereses) y pagos en acciones / ganancia neta; más la
+       variación de las acciones diluidas (dilución o recompras). Con divisor ≤ 0, "—". **Sin umbrales de "bueno" o
+       "malo"**: son cifras para leer, no reglas, y no cambian el valor intrínseco ni la categoría.
+     - Adquisiciones: Microsoft y Amazon (y otras grandes) las informan con un concepto propio, que `companyfacts` no
+       trae (solo publica las taxonomías estándar). Si ningún año tiene el dato, la página lo avisa (el total puede
+       quedar corto). Leerlo exigiría bajar el XBRL completo de cada 10-K: fuera por ahora.
+     - El informe pasa a `v: 2`; los guardados como `v: 1` no se leen (la página dice que se pida de nuevo).
+     - Pendiente de decidir (§3.4): si el crecimiento suma las adquisiciones a la reinversión, como la "tasa de
+       reinversión" del curso ((capex de expansión + adquisiciones) / flujo libre), y si el capital invertido resta la
+       caja o solo los valores negociables (el curso resta solo estos). Decidir antes de mirar cómo cambian los valores.
    - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
      años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
      el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
@@ -510,6 +524,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.21 · Informe: mediana en "¿Dónde fue el flujo libre?" y sección "Gestión del capital" (deuda neta, deuda neta / EBITDA, cobertura de intereses, pagos en acciones / ganancia, dilución), sin umbrales. Aviso cuando las adquisiciones no vienen en formato estándar. Informe v2. Quedan abiertas: adquisiciones en el crecimiento y definición de capital invertido.
 - 2026-12-18 · v0.20 · §6.7 completa: página del informe armada en el Worker (sin JavaScript, CSP estricta, enlace fijado al commit), comando `/informe` que lanza el workflow con el ticker cifrado, aviso con el enlace al terminar. CPU en frío sin verificar en Cloudflare.
 - 2026-12-18 · v0.19 · §6.7: workflow `informe` y `npm run informe` (pedido cifrado con relleno, toda la lista por pedido, ticker de fuera de la lista por el listado de la SEC); el diario reintenta la subida a `estado` con rebase.
 - 2026-12-18 · v0.18 · §6.7: tablas de 10 ejercicios implementadas en el núcleo (resultados, ROIC, flujo libre, asignación) y DCF año por año; verificadas con Microsoft contra el curso.
