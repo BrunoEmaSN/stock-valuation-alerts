@@ -1,0 +1,15 @@
+# Dueños del código (https://docs.github.com/es/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+# Formato: <patrón> <dueño> [<dueño>...]. Gana la ÚLTIMA línea que coincide con el archivo.
+# El ruleset de `main` exige la aprobación de un dueño en cada PR que toque estos archivos.
+
+# Por defecto: todo el repo.
+*                       @BrunoEmaSN
+
+# Rutas críticas (explícitas para que no se pierdan si se agregan dueños al patrón general).
+/src/core/              @BrunoEmaSN
+/docs/spec.md           @BrunoEmaSN
+/.github/               @BrunoEmaSN
+/wrangler.toml          @BrunoEmaSN
+/package.json           @BrunoEmaSN
+/package-lock.json      @BrunoEmaSN
+/test/boundaries.test.ts @BrunoEmaSN
