@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.8 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.9 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -67,8 +67,8 @@ banda, mínimos) son hipótesis y viven en `src/core/config.ts`.
    - En el medio: **normal**.
    - **Sin datos**, con el motivo, si: el múltiplo de hoy no se puede calcular (ganancia ≤ 0); hay menos de **60 meses
      válidos**; o más del **20 %** de los meses de la ventana quedaron fuera (esa historia no representa a la empresa).
-   - **[ABIERTA]** Con 120 meses, el tope de 20 % excluidos exige ≥ 96 meses válidos, así que el mínimo de 60 nunca
-     decide. Opciones: dejarlo así (60 queda como red de seguridad), o relajar el 20 %, o subir el mínimo.
+   - **[DECIDIDA 2026-12-17: se mantienen las dos]** Con 120 meses, el tope de 20 % excluidos exige ≥ 96 meses válidos,
+     así que hoy el mínimo de 60 no decide: queda como red de seguridad si algún día cambia la ventana o el tope.
 5. **Histéresis** de 5 puntos: para salir de "barata" o "cara" hay que cruzar el umbral más la banda. Evita avisos de ida y vuelta.
 
 Por qué mensual y no por cierre de ejercicio (la versión v0): con 10 puntos anuales los percentiles van de a 10 puntos
@@ -104,6 +104,17 @@ Descartadas: **FRED** `DGS10` (no responde desde GitHub: error HTTP/2 y, con HTT
 dos veces el 2026-12-17/18); **Stooq** (desde 2026 pide clave por captcha y bloquea pedidos automáticos: verificado, devuelve una página
 de verificación); **Finnhub** (sin historia de precios en el plan gratuito, según terceros).
 
+**[ABIERTA 2026-12-17] Alpha Vantage no encaja.** `TIME_SERIES_MONTHLY_ADJUSTED` trae el cierre sin ajustar y el
+ajustado por dividendos, pero **no los desdoblamientos**, y la regla exige precio ajustado solo por desdoblamientos (o
+sin ajustar con la cantidad de acciones de ese momento, que la SEC informa con hasta un trimestre de atraso respecto
+del desdoblamiento). La serie diaria con coeficiente de desdoblamiento sería de pago (según su documentación; sin
+verificar). Propuesta: sacarla y dejar precios = Yahoo → Tiingo (Tiingo trae `splitFactor` diario; implementado, sin
+probar con clave real). Implementado hoy: Yahoo y Tiingo.
+
+**Prueba del 2026-12-17 (máquina de desarrollo):** Yahoo respondió **429 a todo** (con User-Agent de navegador, en
+`query1` y `query2`, con cookie), aunque el mismo día había respondido desde la máquina del usuario y desde GitHub. No
+se sabe si es un bloqueo temporal de esa IP: refuerza la necesidad de una segunda fuente con clave (Tiingo).
+
 Reglas de precio:
 - **Nunca usar precios ajustados por dividendos** (el "adjusted close"): bajan los precios viejos y deforman el múltiplo
   histórico. Solo ajuste por desdoblamientos, o precio sin ajustar con la cantidad de acciones de ese momento (coherente).
@@ -121,6 +132,10 @@ Reglas de precio:
 - **ADRs:** hay que saber cuántas acciones representa cada unidad cotizada, y eso cambia con los desdoblamientos
   (YPF: 10:1 en ago-2026).
 - **Solo dólares.** Los balances en otra moneda no se mezclan con precios en dólares.
+- **YPF (verificado 2026-12-17):** sus cifras en USD en XBRL empiezan en ~2020 (antes, en pesos): con la regla de 10
+  años da "sin datos" (demasiados meses fuera) hasta juntar historia. Su ganancia neta 2025 fue negativa (USD −826 M),
+  así que el P/E tampoco aplica: por eso usa EV/EBITDA. El desdoblamiento de ago-2026 todavía no aparece en la SEC (el
+  último 20-F, de mar-2026, informa 393 M de acciones): se verá en el próximo y lo marcará la alerta de acciones.
 - **Peso de los datos:** el `companyfacts` de una empresa grande pesa ~5 MB. Ver sección 5.
 
 ## 5. Dónde corre cada cosa **[DECIDIDA 2026-12-17: todo en GitHub Actions]**
@@ -285,6 +300,9 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
 ## 9. Criterios de aceptación
 
 1. Con datos reales, Coca-Cola reproduce el cálculo hecho a mano el 2026-12-17: P/E ≈ 27,4 y EV ≈ USD 427.700 M.
+   **Parcial (2026-12-17):** con las cifras de la SEC (ganancia 12 meses USD 14.629 M al 2026-10-02, deuda 41.619 M,
+   caja 13.685 M, 4.301,9 M de acciones), un P/E de 27,4 da EV = USD 428.769 M (+0,25 %); la diferencia probablemente
+   está en qué partidas de deuda o caja se sumaron a mano. Falta repetirlo con el precio real (Yahoo dio 429).
    Cualquier diferencia se explica. La categoría no es un objetivo: es la que dé la regla de §3.1 (el "normal" del
    cálculo a mano salió del método por cierres de ejercicio, ya descartado), y se explica.
 2. Ningún cálculo usa información posterior al momento evaluado: hay tests con datos futuros basura.
@@ -325,6 +343,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-17 · v0.9 · Se mantienen el mínimo de 60 meses y el tope de 20 % (decisión de Bruno). Adaptadores implementados (SEC, Yahoo, Tiingo, Tesoro, `^TNX`); Alpha Vantage no trae desdoblamientos: propuesta de sacarla (abierta). Yahoo dio 429 desde la máquina de desarrollo. Validación parcial de Coca-Cola (EV +0,25 %). YPF: USD en XBRL solo desde ~2020.
 - 2026-12-17 · v0.8 · Decisiones de implementación del núcleo (§11.2): cifras presentadas estrictamente antes del día del precio; capitalización en base actual con lista de desdoblamientos y acciones por unidad por fecha; EV exige deuda y caja. Estado partido en público y privado cifrado (`STATE_KEY`), porque las fechas de mensajes delatarían la cartera. Mensual: primera corrida programada del mes, sin contar mensuales anteriores; un solo mensaje si coincide con novedades. Acción sin respuesta de las fuentes: conserva categoría y no avisa. Errores de configuración (incluida lista < 3). Abierta: mínimo de 60 meses frente al tope de 20 %. Decisión de Bruno.
 - 2026-12-18 · v0.7 · Resultado de la prueba desde GitHub (§12): SEC, Yahoo, Tesoro y Alpha Vantage responden; FRED no, y se saca de las fuentes de la tasa (queda Tesoro → Yahoo `^TNX`). Decisión de Bruno.
 - 2026-12-17 · v0.6 · Los botones "Ver detalle" desaparecen a las 5 h del envío: cron del Worker que los quita + control al tocar como respaldo. Decisión de Bruno.
