@@ -16,8 +16,10 @@ completa está en [`docs/spec.md`](docs/spec.md).
 - **Valor intrínseco** (flujo de caja descontado en dos etapas, con el crecimiento sacado de los fundamentales) y margen
   de seguridad de cada acción, como contexto: no cambia la categoría.
 - **Informe a pedido**: `/informe MSFT` en Telegram lanza el workflow `informe` (ticker cifrado), que arma las tablas de
-  10 años (resultados, retorno sobre el capital, flujo libre, adónde fue el flujo libre y el DCF) y contesta con un
-  enlace a la página que sirve el Worker. En local: `npm run informe -- MSFT`.
+  10 años (resultados, retorno sobre el capital, flujo libre, adónde fue el flujo libre, gestión del capital y el DCF)
+  y el equipo directivo (compras y ventas de los directivos según el formulario 4, cambios en la dirección según los
+  8-K y la trayectoria del CEO y del CFO escrita por IA con sus fuentes), y contesta con un enlace a la página que sirve
+  el Worker. En local: `npm run informe -- MSFT`.
 - **Worker de Cloudflare** (`src/index.ts`): atiende el botón "Ver detalle" y el comando `/informe`, sirve la página del
   informe y quita los botones a las 5 h.
 - Costo cero: planes gratuitos de GitHub (repo público) y Cloudflare.
@@ -49,7 +51,8 @@ npm run report                   # evalúa la lista con datos reales y muestra e
 ```
 
 Secretos de GitHub: `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email"), `STATE_KEY`
-(`npm run state-key`), `PORTFOLIO` (tickers separados por coma) y, opcional, `TIINGO_KEY`. Variable de GitHub (no
+(`npm run state-key`), `PORTFOLIO` (tickers separados por coma) y, opcionales, `TIINGO_KEY` y `GROQ_API_KEY`
+(trayectoria del equipo directivo; plan gratuito de Groq). Variable de GitHub (no
 secreta): `WORKER_URL` (para el enlace del informe).
 
 Worker: `wrangler secret put` de `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY` y

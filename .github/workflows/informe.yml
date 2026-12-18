@@ -17,7 +17,7 @@ concurrency:
 jobs:
   informe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,6 +34,7 @@ jobs:
         env:
           PEDIDO: ${{ inputs.pedido }}
           PEDIDO_FILE: ${{ runner.temp }}/pedido.json
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           STATE_DIR: .estado
           STATE_KEY: ${{ secrets.STATE_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}

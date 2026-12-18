@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.22 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.23 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -89,7 +89,7 @@ Quedan anotadas; no entran en la primera versión (las cíclicas ya usan EV/EBIT
 - Usar la **mediana** histórica ± una banda en lugar de percentiles.
 - Ponderar más los años recientes.
 - Cíclicas: usar el promedio de varios años de ganancias (estilo CAPE) en lugar del último año.
-- **[PROPUESTA 2026-12-18] Indicios de texto con IA (Groq):** leer el texto de los informes (10-K, 20-F, 6-K) y devolver
+- **[PROPUESTA 2026-12-18; en uso desde v0.23 solo para "quiénes son" del equipo directivo, §6.7] Indicios de texto con IA (Groq):** leer el texto de los informes (10-K, 20-F, 6-K) y devolver
   indicios que se muestran sin decidir, como las alertas de §8: cargos o ingresos únicos, cambio del ratio de un ADR. **Nunca
   como fuente de cifras**: un modelo de lenguaje puede inventar un número creíble, no tiene fecha de presentación (rompe
   "sin mirar el futuro") y no es reproducible. Detrás de un puerto, secreto `GROQ_API_KEY`, límites del plan gratuito
@@ -440,6 +440,27 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      - El informe pasa a `v: 2`; los guardados como `v: 1` no se leen (la página dice que se pida de nuevo).
      - Decidido 2026-12-18 (§3.4.4, v0.22): el crecimiento suma las adquisiciones y el capital invertido resta solo los
        valores negociables, como el curso. Las tablas usan las mismas cuentas (informe `v: 3`).
+   - **Equipo directivo (decidido 2026-12-18, a partir del curso: "buscamos hechos, no palabras"):** sección nueva del
+     informe, solo contexto (no cambia valor ni categoría), sin umbrales de "bueno" o "malo".
+     1. **Compras y ventas de los directivos (formulario 4 de la SEC):** últimos 12 meses (presentados antes de la fecha
+        del informe). Solo compras (código P) y ventas (S) en el mercado; quedan fuera las acciones que da la empresa
+        (A), ejercicios de opciones (M), ventas para pagar impuestos (F), regalos (G) y el resto. Las ventas de un plan
+        programado (casilla 10b5-1 del formulario) se muestran aparte. Por directivo: nombre, cargo, comprado y vendido
+        (acciones y USD) y las acciones que le quedan según su último formulario. Total de los que tienen acciones como
+        % de las acciones en circulación (solo los que presentaron formularios en el período: lo dice la página).
+        Medido con Microsoft: 139 formularios en 12 meses (NVIDIA 81); se bajan uno por uno respetando el límite de la
+        SEC (10 pedidos por segundo). Si son más que `insiderMaxFilings`, error explícito en la sección (no se recorta).
+     2. **Cambios en la dirección (formulario 8-K, ítem 5.02):** altas, bajas y remuneración de directivos, con fecha y
+        enlace al documento. Sale del listado de presentaciones de la SEC (trae los ítems), sin leer el texto.
+     3. **Quiénes son (IA, Groq):** nombre, cargo y trayectoria del CEO y del director financiero, con las fuentes que el
+        modelo abrió de verdad (se toman de la respuesta de la búsqueda, no del texto que escribe). Marcado como
+        "generado por IA". **Sin noticias recientes ni afirmaciones negativas** ("no hubo escándalos"): en la prueba del
+        2026-12-18 (Microsoft) el modelo leyó solo Wikipedia y dio como "últimos 12 meses" hechos de 2024. Modelo
+        `openai/gpt-oss-120b` con `browser_search` (`groq/compound` se dio de baja el 21/09/2026). Plan gratuito
+        verificado el 2026-12-18: 10 pedidos/min, 100/día, 8.000 tokens/min, 200.000/día; la prueba usó ~12.000 tokens.
+        Como la trayectoria cambia poco, se reutiliza la del informe anterior si tiene menos de `profileMaxAgeDays`
+        días (ahorra cupo). Se hace para toda la lista, igual que los informes, para que el contenido de la rama no
+        delate cuál se pidió. Si Groq falla, la sección lo dice y el resto del informe sale igual.
    - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
      años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
      el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
@@ -532,6 +553,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.23 · Equipo directivo en el informe: formulario 4 (compras y ventas en el mercado, 12 meses, planes 10b5-1 aparte), 8-K ítem 5.02 y trayectoria del CEO y CFO con Groq (con fuentes, sin noticias ni afirmaciones negativas).
 - 2026-12-18 · v0.22 · §3.4.4 como el curso: reinversión con adquisiciones (0 + alerta si no se informan) y capital invertido que resta solo los valores negociables corrientes; los dos como parámetros. Decidido por Bruno antes de mirar los valores. Informe v3.
 - 2026-12-18 · v0.21 · Informe: mediana en "¿Dónde fue el flujo libre?" y sección "Gestión del capital" (deuda neta, deuda neta / EBITDA, cobertura de intereses, pagos en acciones / ganancia, dilución), sin umbrales. Aviso cuando las adquisiciones no vienen en formato estándar. Informe v2. Quedan abiertas: adquisiciones en el crecimiento y definición de capital invertido.
 - 2026-12-18 · v0.20 · §6.7 completa: página del informe armada en el Worker (sin JavaScript, CSP estricta, enlace fijado al commit), comando `/informe` que lanza el workflow con el ticker cifrado, aviso con el enlace al terminar. CPU en frío sin verificar en Cloudflare.

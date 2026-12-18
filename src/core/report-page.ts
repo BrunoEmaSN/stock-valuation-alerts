@@ -3,6 +3,7 @@
  * todo dato variable escapado. Arriba solo lo importante (precio, valor intrínseco, margen); las tablas, plegadas. Puro.
  */
 import { FOOTER, VERDICT_LABEL, dmy, esc, flagText, intrinsicFlagText, intrinsicReasonText, num, pct, pct1, signedPct } from './alerts/format';
+import type { Amount, People } from './insiders';
 import type { Informe } from './report';
 import type { YearRow } from './valuation/tables';
 
@@ -96,6 +97,72 @@ function dcfSection(inf: Informe, s: { div: number; label: string }): string {
     `Crece ${esc(pct1(v.growth))} por año 10 años y después ${esc(pct1(v.terminalGrowth))} para siempre; se descuenta al ${esc(pct1(v.discountRate))} (bono a 10 años + prima de ${esc(pct1(inf.riskPremium))}).</p>`;
   const total = `<p>Valor del patrimonio: <b>${esc(m(inf.dcf.equityValue))}</b> ${esc(s.label)} → <b>USD ${esc(num(v.perUnit, 2))}</b> por acción.</p>`;
   return section('Cómo se llega al valor (DCF)', `${intro}<div class="scroll"><table><thead>${head}</thead><tbody>${fcf}${df}${pv}</tbody></table></div>${total}`);
+}
+
+/** Montos en dólares, cortos: "USD 7,96 M". */
+function usd(x: number): string {
+  if (Math.abs(x) >= 1e9) return `USD ${num(x / 1e9, 2)} mil M`;
+  if (Math.abs(x) >= 1e6) return `USD ${num(x / 1e6, 2)} M`;
+  return `USD ${num(x, 0)}`;
+}
+const amount = (a: Amount): string => (a.count === 0 ? 'nada' : `${num(a.shares, 0)} acciones (${usd(a.usd)}) en ${a.count} operación(es)`);
+const cellUsd = (a: Amount): string => (a.count === 0 ? dash : usd(a.usd));
+const link = (url: string, label: string): string => `<a href="${esc(url).replace(/"/g, '&quot;')}" rel="noopener noreferrer nofollow">${esc(label)}</a>`;
+
+/** Texto de la IA: escapado; las viñetas "- " pasan a lista y **negrita** a <b> (después de escapar: no entra HTML). */
+function aiText(text: string): string {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const fmt = (l: string): string => esc(l).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const items = lines.filter((l) => l.startsWith('- '));
+  if (items.length === lines.length) return `<ul>${items.map((l) => `<li>${fmt(l.slice(2))}</li>`).join('')}</ul>`;
+  return lines.map((l) => `<p>${fmt(l)}</p>`).join('');
+}
+
+function peopleSection(p: People): string {
+  const out: string[] = [];
+  out.push('<h3>Quiénes son</h3>');
+  if (p.profile.ok) {
+    const v = p.profile.value;
+    out.push(aiText(v.text));
+    out.push(`<p class="muted">Escrito por IA (${esc(v.model)}, con búsqueda web) el ${esc(dmy(v.generated))}: puede tener errores, revisá las fuentes.</p>`);
+    out.push(`<ol class="src">${v.sources.map((x) => `<li>${link(x.url, x.title)}</li>`).join('')}</ol>`);
+  } else out.push(`<p class="warn">No disponible: ${esc(p.profile.reason)}.</p>`);
+
+  if (p.insiders.ok) {
+    const v = p.insiders.value;
+    out.push(`<h3>Compras y ventas en el mercado (formulario 4, del ${esc(dmy(v.from))} al ${esc(dmy(v.to))})</h3>`);
+    out.push(
+      `<p>Compraron: ${esc(amount(v.bought))}.<br>Vendieron: ${esc(amount(v.sold))}.<br>Vendieron con un plan programado (10b5-1): ${esc(amount(v.plannedSold))}.</p>`,
+    );
+    if (v.owners.length) {
+      const head = '<tr><th scope="col">Directivo</th><th scope="col">Cargo</th><th scope="col">Compró</th><th scope="col">Vendió</th><th scope="col">Vendió con plan</th><th scope="col">Acciones que tiene</th></tr>';
+      const rows = v.owners
+        .map(
+          (o) =>
+            `<tr><th scope="row">${esc(o.name)}</th><td class="l">${esc(o.title)}</td><td>${esc(cellUsd(o.bought))}</td><td>${esc(cellUsd(o.sold))}</td>` +
+            `<td>${esc(cellUsd(o.plannedSold))}</td><td>${esc(o.owned === null ? dash : num(o.owned, 0))}</td></tr>`,
+        )
+        .join('');
+      out.push(`<div class="scroll"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div>`);
+    }
+    const share = v.ownedFraction === null ? '' : ` = ${num(v.ownedFraction * 100, 3)} % de las acciones en circulación`;
+    out.push(
+      `<p class="muted">${v.filings} formulario(s) en el período. Entre todos tienen ${esc(num(v.ownedTotal, 0))} acciones${esc(share)} (solo los que presentaron formularios en el período). ` +
+        'No cuentan las acciones que da la empresa, los ejercicios de opciones ni las ventas para pagar impuestos.' +
+        `${v.withoutPrice ? ` ${v.withoutPrice} operación(es) sin precio informado (no suman USD).` : ''}</p>`,
+    );
+  } else out.push(`<h3>Compras y ventas en el mercado</h3><p class="warn">No disponible: ${esc(p.insiders.reason)}.</p>`);
+
+  out.push('<h3>Cambios en la dirección (8-K, ítem 5.02)</h3>');
+  if (p.leadership.ok) {
+    const v = p.leadership.value;
+    out.push(
+      v.length
+        ? `<ul>${v.map((r) => `<li>${esc(dmy(r.filed))}: ${link(r.url, 'documento de la SEC')}</li>`).join('')}</ul><p class="muted">Altas, bajas o remuneración de directivos: el detalle está en cada documento.</p>`
+        : '<p>Ninguno en el período.</p>',
+    );
+  } else out.push(`<p class="warn">No disponible: ${esc(p.leadership.reason)}.</p>`);
+  return section('Equipo directivo', out.join(''));
 }
 
 function notes(inf: Informe): string {
@@ -203,6 +270,7 @@ export function informePage(inf: Informe): string {
     ys.length ? section('¿Dónde fue el flujo libre?', alloc) : '',
     ys.length ? section('Gestión del capital', mgmt) : '',
     dcfSection(inf, s),
+    inf.people ? peopleSection(inf.people) : '',
     notes(inf),
     `<footer>${FOOTER}</footer>`,
     '</main></body></html>',
@@ -229,5 +297,6 @@ th,td{padding:4px 10px;text-align:right;border-bottom:1px solid var(--line)}thea
 tbody th{text-align:left;font-weight:500;position:sticky;left:0;background:var(--bg)}thead th:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}
 tr.sub th,tr.sub td{color:var(--muted);font-size:.8rem}tr.sub th{padding-left:22px}
 td.med,th.med{border-left:2px solid var(--line);font-weight:600}
+td.l{text-align:left}h3{font-size:1rem;margin:16px 0 6px}a{color:inherit}ol.src{font-size:.85rem;color:var(--muted)}
 footer{margin-top:24px;color:var(--muted);font-size:.8rem}ul{padding-left:20px}
 `;

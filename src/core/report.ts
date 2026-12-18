@@ -3,8 +3,9 @@
  * ejercicios y el DCF año por año. Puro: arma el contenido; bajar los datos y guardarlo es de `app`.
  */
 import type { ReportConfig, ValuationConfig } from './config';
+import { buildPeople, type People, type PeopleData } from './insiders';
 import type { Evaluation } from './valuation/evaluate';
-import { knownBefore, type FactsByTag } from './valuation/facts';
+import { TAGS, knownBefore, latestInstant, type FactsByTag } from './valuation/facts';
 import { dcfSchedule, type DcfSchedule } from './valuation/intrinsic';
 import type { WatchEntry } from './valuation/point';
 import { financialTables, type FinancialTables } from './valuation/tables';
@@ -12,9 +13,9 @@ import { financialTables, type FinancialTables } from './valuation/tables';
 export interface Informe {
   /**
    * 2: gestión del capital y medianas de la asignación; 3: capital invertido según `deducts` y reinversión con
-   * adquisiciones. Los anteriores no se leen: se piden de nuevo.
+   * adquisiciones; 4: equipo directivo. Los anteriores no se leen: se piden de nuevo.
    */
-  v: 3;
+  v: 4;
   ticker: string;
   name: string;
   cik: string;
@@ -31,6 +32,8 @@ export interface Informe {
   dcf?: DcfSchedule;
   /** de dónde salió cada dato */
   sources: { facts: string; prices?: string; rate?: string };
+  /** equipo directivo (spec §6.7): ausente si no se buscó (uso local sin conexión a la SEC) */
+  people?: People;
 }
 
 /** Entrada para un ticker que no está en la lista (spec §6.7): valores por defecto. */
@@ -45,6 +48,7 @@ export interface InformeInput {
   evaluation?: Evaluation;
   asOf: string;
   sources: Informe['sources'];
+  people?: PeopleData;
 }
 
 /**
@@ -57,7 +61,7 @@ export function buildInforme(input: InformeInput, cfg: ValuationConfig, report: 
   const iv = evaluation?.intrinsic;
   const ic = cfg.intrinsic;
   return {
-    v: 3,
+    v: 4,
     ticker: entry.ticker,
     name: entry.name,
     cik: entry.cik,
@@ -69,5 +73,8 @@ export function buildInforme(input: InformeInput, cfg: ValuationConfig, report: 
     tables: financialTables(knownBefore(input.facts, cutoff), cfg, report),
     ...(iv?.ok ? { dcf: dcfSchedule(iv.value.fcf0, iv.value.growth, iv.value.discountRate, iv.value.terminalGrowth, ic.projectionYears) } : {}),
     sources: input.sources,
+    ...(input.people
+      ? { people: buildPeople(input.people, input.asOf, latestInstant(knownBefore(input.facts, input.asOf), TAGS.sharesOutstanding, cfg.periods)?.value ?? null, report) }
+      : {}),
   };
 }

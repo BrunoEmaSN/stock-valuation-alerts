@@ -2,6 +2,7 @@
  * Esquemas (zod) de lo que se guarda en la rama `estado`. Sin dependencias de Node: los usa también el Worker, que lee
  * `fichas.json` y `private.enc` desde GitHub (datos externos: se validan siempre).
  */
+import type { LeadershipProfile } from '../../core/insiders';
 import { z } from 'zod';
 import type { PrivateState, PublicState } from '../../core/alerts/decide';
 import type { Evaluation } from '../../core/valuation/evaluate';
@@ -216,8 +217,40 @@ const yearRowSchema = z.object({
   management: managementSchema,
 });
 
+const part = <T extends z.ZodTypeAny>(value: T) =>
+  z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), reason: z.string().max(500) })]);
+const amountSchema = z.object({ count: z.number().int().min(0), shares: num, usd: num });
+const httpsUrl = z.string().max(1000).regex(/^https?:\/\/[^\s"'<>]+$/);
+export const profileSchema = z.object({
+  generated: date,
+  model: z.string().max(100),
+  text: z.string().max(4000),
+  sources: z.array(z.object({ title: z.string().max(200), url: httpsUrl })).max(20),
+}) satisfies z.ZodType<LeadershipProfile>;
+const peopleSchema = z.object({
+  insiders: part(
+    z.object({
+      from: date,
+      to: date,
+      filings: z.number().int().min(0),
+      bought: amountSchema,
+      sold: amountSchema,
+      plannedSold: amountSchema,
+      withoutPrice: z.number().int().min(0),
+      owners: z
+        .array(z.object({ name: z.string().max(200), title: z.string().max(200), bought: amountSchema, sold: amountSchema, plannedSold: amountSchema, owned: nn, lastFiled: date }))
+        .max(1000),
+      ownedTotal: num,
+      sharesOutstanding: nn,
+      ownedFraction: nn,
+    }),
+  ),
+  leadership: part(z.array(z.object({ filed: date, items: z.array(z.string().max(10)).max(30), url: httpsUrl })).max(500)),
+  profile: part(profileSchema),
+});
+
 export const informeSchema = z.object({
-  v: z.literal(3),
+  v: z.literal(4),
   ticker: z.string().regex(/^[A-Z][A-Z0-9-]{0,9}$/),
   name: z.string().max(200),
   cik: z.string().regex(/^\d{1,10}$/),
@@ -241,4 +274,5 @@ export const informeSchema = z.object({
     })
     .optional(),
   sources: z.object({ facts: sourceName, prices: sourceName.optional(), rate: sourceName.optional() }),
+  people: peopleSchema.optional(),
 }) satisfies z.ZodType<Informe>;
