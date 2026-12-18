@@ -20,12 +20,13 @@ import { parsePortfolio } from '../src/core/watchlist';
 function required(name: string): string {
   const v = process.env[name];
   if (!v || !v.trim()) throw new Error(`falta la variable ${name}`);
-  return v;
+  return v.trim();
 }
 
 async function main(): Promise<void> {
   const list = parseWatchlist(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'config', 'watchlist.json'), 'utf8')));
-  const tiingo = process.env.TIINGO_KEY ? [new TiingoPrices({ token: process.env.TIINGO_KEY })] : [];
+  const tiingoKey = process.env.TIINGO_KEY?.trim();
+  const tiingo = tiingoKey ? [new TiingoPrices({ token: tiingoKey })] : [];
   const outcome = await runDaily({
     now: Date.now(),
     mode: process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? 'manual' : 'scheduled',
@@ -43,7 +44,10 @@ async function main(): Promise<void> {
   });
   if (outcome.status === 'skipped') console.log('Día ya procesado: nada que hacer.');
   else if (outcome.configError) console.log('Configuración inválida: el detalle se mandó por Telegram.');
-  else console.log(`OK, ${outcome.evaluated} de ${outcome.total} acciones evaluadas (cierre del ${outcome.asOf}); ${outcome.messages} mensaje(s).`);
+  else {
+    const sources = Object.entries(outcome.priceSources).map(([s, n]) => `${s} ${n}`).join(', ') || 'ninguna';
+    console.log(`OK, ${outcome.evaluated} de ${outcome.total} acciones evaluadas (cierre del ${outcome.asOf}); ${outcome.messages} mensaje(s). Precios: ${sources}.`);
+  }
 }
 
 main().catch((e: unknown) => {

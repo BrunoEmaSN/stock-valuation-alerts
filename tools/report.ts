@@ -36,7 +36,8 @@ async function main(): Promise<void> {
   const clock0 = runClock(Date.now(), ALERTS_CONFIG);
   const clock = asOfArg ? { ...clock0, asOf: asOfArg, late: false } : { ...clock0, late: false };
 
-  const tiingo = process.env.TIINGO_KEY ? [new TiingoPrices({ token: process.env.TIINGO_KEY })] : [];
+  const tiingoKey = process.env.TIINGO_KEY?.trim();
+  const tiingo = tiingoKey ? [new TiingoPrices({ token: tiingoKey })] : [];
   const sources: Sources = {
     fundamentals: [new SecFundamentals({ userAgent: process.env.SEC_USER_AGENT ?? '' })],
     prices: [new YahooPrices(), ...tiingo],

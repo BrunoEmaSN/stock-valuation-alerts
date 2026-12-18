@@ -23,11 +23,18 @@ function keyboard(rows: readonly (readonly InlineButton[])[]) {
 }
 
 export class TelegramNotifier implements NotifierPort {
+  private readonly token: string;
+  private readonly chatId: string;
+
+  /** Token y chat sin espacios ni saltos de línea en los bordes (un secreto mal pegado no rompe el envío). */
   constructor(
-    private readonly token: string,
-    private readonly chatId: string,
+    token: string,
+    chatId: string,
     private readonly fetchFn: typeof fetch = (u, i) => fetch(u, i),
-  ) {}
+  ) {
+    this.token = token.trim();
+    this.chatId = chatId.trim();
+  }
 
   private async call(method: string, body: Record<string, unknown>): Promise<Response> {
     const res = await this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, {

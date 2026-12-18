@@ -77,6 +77,16 @@ describe('Telegram', () => {
     const weird = new TelegramNotifier('T', '1', (async () => new Response('{}')) as typeof fetch);
     await expect(weird.send('x')).rejects.toThrow(/sin message_id/);
   });
+  it('token y chat mal pegados (espacios, salto de línea) se limpian', async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }));
+    }) as typeof fetch;
+    await new TelegramNotifier(' TOKEN123\n', '42\r\n', fetchFn).send('x');
+    expect(calls[0]?.url).toBe('https://api.telegram.org/botTOKEN123/sendMessage');
+    expect(calls[0]?.body.chat_id).toBe('42');
+  });
   it('el error NUNCA incluye la URL (contiene el token)', async () => {
     const n = new TelegramNotifier('TOKEN123', '42', (async () => new Response('', { status: 401 })) as typeof fetch);
     const err = (await n.send('hola').then(() => undefined, (e: unknown) => e)) as Error;

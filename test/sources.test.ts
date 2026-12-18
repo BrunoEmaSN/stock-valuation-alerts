@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SecFundamentals, normalizeCompanyFacts, padCik } from '../src/adapters/fundamentals/sec';
-import { normalizeTiingo } from '../src/adapters/prices/tiingo';
+import { TiingoPrices, normalizeTiingo } from '../src/adapters/prices/tiingo';
 import { YahooTenYear, normalizeChart } from '../src/adapters/prices/yahoo';
 import { TreasuryTenYear, parseTreasuryCsv } from '../src/adapters/rates/treasury';
 import { evaluateAll, type Sources } from '../src/app/evaluate-all';
@@ -64,6 +64,10 @@ describe('SEC companyfacts', () => {
     });
     await sec.companyFacts('21344');
     expect(calls).toEqual([{ url: 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000021344.json', ua: 'Nombre correo@example.com' }]);
+    // un salto de línea pegado al secreto no llega al encabezado
+    const sec2 = new SecFundamentals({ userAgent: 'Nombre correo@example.com\n', fetchFn: async (url, init) => (calls.push({ url, ua: new Headers(init?.headers).get('user-agent') }), new Response(JSON.stringify(raw))) });
+    await sec2.companyFacts('21344');
+    expect(calls[1]?.ua).toBe('Nombre correo@example.com');
   });
 });
 
@@ -140,6 +144,21 @@ describe('Tiingo', () => {
       ],
     });
     expect(() => normalizeTiingo([{ date: '2020-01-01', close: -1, splitFactor: 1 }])).toThrow(ProviderError);
+  });
+});
+
+describe('Tiingo (pedido)', () => {
+  it('manda la clave en el encabezado, sin espacios ni saltos de línea', async () => {
+    const seen: (string | null)[] = [];
+    const t = new TiingoPrices({
+      token: ' abc123\n',
+      fetchFn: async (_url, init) => {
+        seen.push(new Headers(init?.headers).get('authorization'));
+        return new Response(JSON.stringify([{ date: '2026-12-17T00:00:00.000Z', close: 10, splitFactor: 1 }]));
+      },
+    });
+    expect((await t.history('KO', '2026-12-01', '2026-12-17')).closes).toEqual([{ date: '2026-12-17', close: 10 }]);
+    expect(seen).toEqual(['Token abc123']);
   });
 });
 
