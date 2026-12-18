@@ -1,10 +1,14 @@
+import { z } from 'zod';
 import type { InlineButton, NotifierPort, SendOptions } from '../../ports/notify';
+
+const sentSchema = z.object({ ok: z.literal(true), result: z.object({ message_id: z.number().int() }) });
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-const MAX_TEXT = 4000; // el límite de Telegram es 4096
+/** Límite de Telegram para el texto de un mensaje. Más largo = error explícito (nunca recortar en silencio). */
+export const MAX_TEXT = 4096;
 const MAX_CALLBACK_BYTES = 64;
 
 function keyboard(rows: readonly (readonly InlineButton[])[]) {
@@ -25,7 +29,7 @@ export class TelegramNotifier implements NotifierPort {
     private readonly fetchFn: typeof fetch = (u, i) => fetch(u, i),
   ) {}
 
-  private async call(method: string, body: Record<string, unknown>): Promise<void> {
+  private async call(method: string, body: Record<string, unknown>): Promise<Response> {
     const res = await this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -33,17 +37,23 @@ export class TelegramNotifier implements NotifierPort {
     });
     // Nunca incluir la URL en el error: contiene el token.
     if (!res.ok) throw new Error(`Telegram ${method} falló: HTTP ${res.status}`);
+    return res;
   }
 
   /** El texto debe venir ya escapado (`escapeHtml`) donde incluya datos variables: se envía con parse_mode HTML. */
-  async send(text: string, opts?: SendOptions): Promise<void> {
-    await this.call('sendMessage', {
+  async send(text: string, opts?: SendOptions): Promise<{ messageId: number }> {
+    if (text.length > MAX_TEXT) throw new Error(`mensaje de ${text.length} caracteres: excede ${MAX_TEXT} (hay que partirlo antes)`);
+    const res = await this.call('sendMessage', {
       chat_id: this.chatId,
-      text: text.slice(0, MAX_TEXT),
+      text,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
+      ...(opts?.silent ? { disable_notification: true } : {}),
       ...(opts?.buttons ? { reply_markup: keyboard(opts.buttons) } : {}),
     });
+    const parsed = sentSchema.safeParse(await res.json().catch(() => undefined));
+    if (!parsed.success) throw new Error('Telegram sendMessage: respuesta inesperada (sin message_id)');
+    return { messageId: parsed.data.result.message_id };
   }
 
   async answerCallback(callbackId: string, text?: string): Promise<void> {

@@ -2,12 +2,16 @@
   "name": "stock-valuation-alerts",
   "private": true,
   "type": "module",
-  "version": "0.0.2",
+  "version": "1.0.0",
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "report": "tsx --env-file-if-exists=.dev.vars tools/report.ts",
+    "daily": "tsx tools/daily.ts",
+    "state-key": "tsx tools/state-key.ts",
+    "set-webhook": "tsx --env-file-if-exists=.dev.vars tools/set-webhook.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

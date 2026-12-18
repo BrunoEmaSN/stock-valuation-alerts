@@ -58,16 +58,24 @@ describe('Telegram', () => {
   it('escapa HTML', () => {
     expect(escapeHtml('<b>&"')).toBe('&lt;b&gt;&amp;"');
   });
-  it('manda HTML al chat configurado, recorta textos largos', async () => {
+  it('manda HTML al chat configurado; rechaza textos largos en vez de recortarlos', async () => {
     const calls: { url: string; body: Record<string, unknown> }[] = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
       calls.push({ url, body: JSON.parse(String(init?.body)) });
-      return new Response('{}', { status: 200 });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 77 } }), { status: 200 });
     }) as typeof fetch;
-    await new TelegramNotifier('TOKEN123', '42', fetchFn).send('x'.repeat(5000));
+    const n = new TelegramNotifier('TOKEN123', '42', fetchFn);
+    expect(await n.send('x'.repeat(4096))).toEqual({ messageId: 77 });
     expect(calls[0]?.url).toBe('https://api.telegram.org/botTOKEN123/sendMessage');
     expect(calls[0]?.body).toMatchObject({ chat_id: '42', parse_mode: 'HTML' });
-    expect(String(calls[0]?.body.text)).toHaveLength(4000);
+    expect(calls[0]?.body).not.toHaveProperty('disable_notification');
+    expect(String(calls[0]?.body.text)).toHaveLength(4096);
+    await expect(n.send('x'.repeat(4097))).rejects.toThrow(/excede 4096/);
+    expect(calls).toHaveLength(1);
+    await n.send('shh', { silent: true });
+    expect(calls[1]?.body).toMatchObject({ disable_notification: true });
+    const weird = new TelegramNotifier('T', '1', (async () => new Response('{}')) as typeof fetch);
+    await expect(weird.send('x')).rejects.toThrow(/sin message_id/);
   });
   it('el error NUNCA incluye la URL (contiene el token)', async () => {
     const n = new TelegramNotifier('TOKEN123', '42', (async () => new Response('', { status: 401 })) as typeof fetch);
