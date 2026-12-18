@@ -1,11 +1,11 @@
-# alertas
+# stock-valuation-alerts
 
 Esqueleto de un Worker de Cloudflare (plan gratuito) con avisos por Telegram, organizado en puertos y adaptadores.
 Lo que se construye encima se define en [`docs/spec.md`](docs/spec.md): hoy, un tablero de valuación de acciones
 ("¿está cara o barata frente a su historia?"). **Solo informa: no opera, no recomienda, no guarda claves.**
 
-> El proyecto anterior (alertas de tendencia para cripto, con su validación) quedó en las ramas `main`, `dev` y
-> `feature/validacion-simbolos-funding`.
+> El proyecto anterior (alertas de tendencia para cripto, con su validación) quedó en el tag `v0.0.1` y en la rama
+> `feature/validacion-simbolos-funding`. El repo se llamaba `trading-alert-cripto` (GitHub redirige la URL vieja).
 
 ## Estructura
 

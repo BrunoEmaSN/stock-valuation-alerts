@@ -1,4 +1,4 @@
-name = "alertas-cripto"
+name = "stock-valuation-alerts"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 
@@ -7,8 +7,8 @@ enabled = true
 
 # Sin crons por ahora: se agregan cuando la spec (docs/spec.md) los defina. El plan gratuito permite 5 por cuenta.
 
-# Estado persistente. La base ya existe en Cloudflare (puede tener tablas del proyecto anterior: signals, meta,
-# valuation_*). Las migraciones nuevas van en migrations/ y se aplican con:
+# Estado persistente. La base ya existe en Cloudflare y conserva el nombre del proyecto anterior (D1 no se puede
+# renombrar); puede tener tablas viejas (signals, meta, valuation_*). Las migraciones nuevas van en migrations/ y se aplican con:
 #   npx wrangler d1 migrations apply alertas-cripto --remote
 [[d1_databases]]
 binding = "DB"
