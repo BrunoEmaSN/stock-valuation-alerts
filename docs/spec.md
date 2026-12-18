@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.11 (2026-12-17), implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.12 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -87,15 +87,59 @@ Quedan anotadas; no entran en la primera versión (las cíclicas ya usan EV/EBIT
 - Usar la **mediana** histórica ± una banda en lugar de percentiles.
 - Ponderar más los años recientes.
 - Cíclicas: usar el promedio de varios años de ganancias (estilo CAPE) en lugar del último año.
+- **[PROPUESTA 2026-12-18] Indicios de texto con IA (Groq):** leer el texto de los informes (10-K, 20-F, 6-K) y devolver
+  indicios que se muestran sin decidir, como las alertas de §8: cargos o ingresos únicos, cambio del ratio de un ADR. **Nunca
+  como fuente de cifras**: un modelo de lenguaje puede inventar un número creíble, no tiene fecha de presentación (rompe
+  "sin mirar el futuro") y no es reproducible. Detrás de un puerto, secreto `GROQ_API_KEY`, límites del plan gratuito
+  verificados al implementar.
 
-### 3.4 Valor intrínseco y margen de seguridad **[PENDIENTE 2026-12-17: armar la spec]**
-Hoy el sistema hace valuación **relativa** (frente a su propia historia): no estima un valor intrínseco ni un margen de
-seguridad, y el horizonte de largo plazo solo aparece en el pie de los mensajes. Queda pendiente escribir una propuesta,
-para decidir antes de programar:
-- Valor intrínseco por flujo de caja descontado simple a 10 años (flujo libre de 12 meses, crecimiento conservador fijado
-  de antemano, tasa = bono a 10 años + prima de la empresa).
-- Margen de seguridad = (valor intrínseco − precio) / valor intrínseco, mostrado en cada acción completa.
-- Primero como contexto (sin decidir) durante la semana en sombra; después decidir si "barata" exige además un margen mínimo.
+### 3.4 Valor intrínseco y margen de seguridad **[DECIDIDA 2026-12-18: DCF en dos etapas con crecimiento por fundamentales; solo contexto]**
+La regla de §3.1 es **relativa** (frente a la propia historia). Esta sección agrega una estimación **absoluta**: cuánto
+valdría la empresa por el flujo de caja que puede generar, y cuánto margen hay entre ese valor y el precio. Es una
+**estimación**, no el valor "real": depende sobre todo del crecimiento supuesto, y por eso se muestra con su sensibilidad.
+Los números son hipótesis y viven en `src/core/config.ts` (editables; cada resultado guarda `configVersion`).
+
+1. **Rol: solo contexto.** No cambia la categoría ni dispara avisos. Se muestra en cada acción completa y en "Ver
+   detalle". Después de la semana en sombra (§11.5) se decide si "barata" exige además un margen mínimo.
+2. **Sin mirar el futuro:** todas las cifras son las presentadas estrictamente antes del día del precio (igual que §3.1),
+   con la misma base (últimos 12 meses con trimestrales; último anual en emisores extranjeros). Por ahora se calcula
+   **solo para hoy** (sin historia de márgenes).
+3. **Flujo de caja libre inicial (FCF₀)** = flujo operativo − capex − pagos en acciones (`ShareBasedCompensation`), de
+   los últimos 12 meses. Los pagos en acciones se restan porque son un costo real (diluyen) que el flujo operativo suma
+   de vuelta. Si la empresa no los informa: se usa sin restarlos y con una alerta.
+4. **Crecimiento de los años 1 a 10 (g₁), por fundamentales:** una empresa crece reinvirtiendo, y crece más cuanto más
+   le rinde lo que reinvierte. Así no lo elige nadie a mano.
+   - Resultado operativo después de impuestos (NOPAT) = resultado operativo × (1 − tasa efectiva de impuestos de los 12 meses).
+   - Reinversión = capex − amortizaciones + variación del capital de trabajo. La variación del capital de trabajo sale
+     del estado de flujo de caja de la SEC (aumento de cuentas a cobrar + aumento de inventarios − aumento de cuentas a
+     pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta alguno: la reinversión va sin capital de trabajo y con una alerta.
+   - Capital invertido = deuda + patrimonio − caja (último balance presentado; mismas recetas que el EV).
+   - Rentabilidad sobre el capital (ROIC) = NOPAT / capital invertido.
+   - **g₁ = (reinversión / NOPAT) × ROIC, acotado a [0 %, 30 %]**. Si se acota, alerta ("crecimiento recortado al tope/piso").
+   - Supuesto que hay que tener presente: que la rentabilidad de hoy se mantiene 10 años (optimista en un negocio en
+     declive, pesimista en uno que recién arranca). Con el tope de 30 %, el flujo puede multiplicarse por ~13,8 en 10 años.
+5. **Crecimiento perpetuo desde el año 11 (g_T): 2,5 % fijo.** Exige r > g_T; si no, sin valor (motivo).
+6. **Tasa de descuento r** = bono de EE.UU. a 10 años + prima de la empresa (la `riskPremium` de la lista, la misma del
+   crecimiento implícito de §3.2).
+7. **Valor del patrimonio** = Σ (t = 1..10) FCF₀·(1+g₁)ᵗ / (1+r)ᵗ + [FCF₁₀·(1+g_T) / (r − g_T)] / (1+r)¹⁰.
+   El flujo ya descuenta los intereses (es el flujo para el accionista), así que se compara directo con la
+   capitalización, sin sumar deuda ni caja.
+   - **Valor intrínseco por unidad** = valor del patrimonio / unidades (las mismas unidades de la capitalización, §3.1.2).
+   - **Margen de seguridad** = (valor − precio) / valor. Negativo = el precio está por encima del valor estimado.
+8. **Sensibilidad:** junto al valor se muestra el que resulta con g₁ − 3 puntos (con piso de 0 %). La diferencia de 3
+   puntos es un parámetro editable en `config.ts`, para ajustarla en la semana en sombra.
+9. **Sin valor**, con el motivo, si: FCF₀ ≤ 0; falta el resultado operativo, el capex, la deuda, la caja o el patrimonio;
+   el capital invertido o el NOPAT son ≤ 0; no hay tasa del bono; o r ≤ g_T.
+10. **Formato** (acción completa y "Ver detalle"), por ejemplo:
+    `Valor intrínseco: US$ 123 (margen +18 %) · con 3 pts menos de crecimiento: US$ 98`
+    `Crecimiento 10 años: 12 % (reinversión 40 % × ROIC 30 %) · tasa 7,2 %`
+11. **Datos:** se agregan los conceptos de pagos en acciones, capital de trabajo, patrimonio y tasa de impuestos a las
+    equivalencias de §4. Microsoft no informa las amortizaciones con los nombres actuales (usa `Depreciation`): se suma
+    como alternativa (hoy su EBITDA da vacío, sin efecto porque su múltiplo es P/E).
+12. **[A CONFIRMAR]** Tasa de impuestos fuera de [0 %, 45 %] (ya es alerta de §8): se usa 21 % (tasa federal de
+    EE.UU.) como parámetro, para que un cargo único no deforme el NOPAT. Alternativa: sin valor.
+
+**Fuera de esta sección:** ningún dato sale de una IA. Ver §3.3 (uso de Groq para indicios de texto).
 
 ## 4. Datos
 
@@ -375,6 +419,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.12 · §3.4 decidida: valor intrínseco por DCF en dos etapas (10 años a g₁ + perpetuidad a 2,5 %), flujo libre de 12 meses menos pagos en acciones, g₁ por fundamentales (reinversión con capital de trabajo × ROIC) acotado a [0 %, 30 %], sensibilidad con g₁ − 3 puntos (editable); solo contexto hasta después de la semana en sombra. A confirmar: tasa de impuestos fuera de rango. §3.3: propuesta de indicios de texto con Groq, nunca como fuente de cifras. Decisión de Bruno.
 - 2026-12-18 · Las fichas guardan de qué fuente salieron los balances, el precio y la tasa (§4.1 ya lo pedía y no se cumplía); el registro de Actions cuenta los precios por fuente, sin nombrar acciones. Los secretos se leen sin espacios ni saltos de línea en los bordes (un `TELEGRAM_TOKEN` mal pegado hizo fallar la primera corrida con HTTP 404). Decisión de Bruno.
 - 2026-12-17 · release v1.0.0 · Implementado todo el plan (§11.1-11.4) salvo la semana en sombra (§11.5) y el pendiente §3.4. Decisión de Bruno.
 - 2026-12-17 · v0.11 · Worker del botón implementado (webhook con secret_token y chat, vencimiento con la fecha de envío de Telegram, cron que lee `private.enc`). Verificado en la documentación: sin límite para editar botones propios. A confirmar: filtro opcional por usuario. Sin verificar: CPU del Worker con zod.
