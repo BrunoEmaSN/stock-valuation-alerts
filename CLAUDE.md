@@ -3,8 +3,9 @@
 @MEMORY.md
 
 ## Qué es
-Esqueleto de un Worker de Cloudflare (planes gratuitos, costo cero) con avisos por Telegram. Lo que se construye arriba
-se define en **`docs/spec.md`** (hoy: valuación de acciones, "¿está cara o barata?"). La spec manda: si algo no está ahí,
+Tablero de valuación de acciones ("¿está cara o barata frente a su historia?") con avisos por Telegram, a costo cero:
+la evaluación corre en GitHub Actions y un Worker de Cloudflare atiende el botón "Ver detalle". Todo se define en
+**`docs/spec.md`**. La spec manda: si algo no está ahí,
 se propone y se decide antes de programarlo. Estado y pendientes en `MEMORY.md`.
 
 ## Cómo trabajar conmigo
@@ -25,6 +26,7 @@ npm test             # vitest, sin internet
 npm run typecheck    # tsc --noEmit
 npm run dev          # wrangler dev
 npm run deploy       # wrangler deploy
+npm run report       # evalúa la lista con datos reales (lee .dev.vars) y muestra el resumen; no manda nada
 npx wrangler deploy --dry-run --outdir /tmp/wr-out   # verifica que el bundle compila
 npm audit --omit=dev # vulnerabilidades que llegan al Worker
 ```
@@ -32,12 +34,15 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO (hoy: config.ts con configVersion). La lógica de negocio va acá.
-src/ports/     contratos: NotifierPort, ProviderError
-src/adapters/  http (getJson con timeout, reintento y errores clasificados) · notify/telegram · d1 (D1Like)
-src/app/       orquestación: auth (Bearer en tiempo constante)
-src/index.ts   handlers del Worker (hoy solo /health)
-test/          boundaries (pureza del núcleo) · infra · d1shim (SQLite real con las migraciones de migrations/)
+src/core/      núcleo PURO: config (parámetros), dates, valuation/ (facts, point, evaluate), watchlist, alerts/ (decide, format)
+src/ports/     contratos: NotifierPort, FundamentalsPort/PricesPort/RatePort, ProviderError
+src/adapters/  http (getJson/getText) · fundamentals/sec · prices/{yahoo,tiingo} · rates/treasury · notify/telegram ·
+               state/{crypto,files,schemas} · d1 (sin uso)
+src/app/       orquestación: daily (corrida diaria), evaluate-all, fallback (fuentes en orden), button, expire, auth
+src/index.ts   Worker: POST /telegram (botón), scheduled (vencimiento de botones), /health
+tools/         report (local, sin mandar) · daily (Actions) · state-key · set-webhook
+config/        watchlist.json (lista pública, validada con zod)
+test/          boundaries · valuation.core · alerts · sources · daily · button · infra (sin internet)
 docs/spec.md   la especificación sobre la que se itera
 ```
 

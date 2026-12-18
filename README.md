@@ -1,20 +1,31 @@
 # stock-valuation-alerts
 
-Esqueleto de un Worker de Cloudflare (plan gratuito) con avisos por Telegram, organizado en puertos y adaptadores.
-Lo que se construye encima se define en [`docs/spec.md`](docs/spec.md): hoy, un tablero de valuación de acciones
-("¿está cara o barata frente a su historia?"). **Solo informa: no opera, no recomienda, no guarda claves.**
+Tablero de valuación de acciones: para una lista elegida, dice cada día hábil si cada acción está **cara, normal o
+barata frente a su propia historia** (10 años, mes a mes, con las cifras que se conocían en cada momento) y avisa por
+Telegram solo cuando hay novedades. **Solo informa: no opera, no recomienda, no guarda claves.** La especificación
+completa está en [`docs/spec.md`](docs/spec.md).
 
-> El proyecto anterior (alertas de tendencia para cripto, con su validación) quedó en el tag `v0.0.1` y en la rama
+> El proyecto anterior (alertas de tendencia para cripto) quedó en el tag `v0.0.1` y en la rama
 > `feature/validacion-simbolos-funding`. El repo se llamaba `trading-alert-cripto` (GitHub redirige la URL vieja).
+
+## Cómo funciona
+
+- **GitHub Actions** (`.github/workflows/diario.yml`), de lunes a viernes a las 08:17 y 08:47 de Argentina: baja balances
+  de la SEC y precios (Yahoo → Tiingo), evalúa, manda los avisos y guarda el estado en la rama `estado` (la parte que
+  podría delatar la cartera va cifrada). "Run workflow" = resumen completo a mano.
+- **Worker de Cloudflare** (`src/index.ts`): atiende el botón "Ver detalle" de Telegram y quita los botones a las 5 h.
+- Costo cero: planes gratuitos de GitHub (repo público) y Cloudflare.
 
 ## Estructura
 
 ```
-src/core/      núcleo puro (sin red, sin reloj, sin env)
-src/ports/     contratos (NotifierPort, ProviderError)
-src/adapters/  http · notify/telegram · d1
-src/app/       orquestación (auth)
-src/index.ts   Worker (hoy solo /health)
+src/core/      núcleo puro (sin red, sin reloj, sin env): valuación, lista, avisos y textos
+src/ports/     contratos: notificador, fuentes de datos, errores clasificados
+src/adapters/  http · SEC · Yahoo · Tiingo · Tesoro · Telegram · estado (archivos, cifrado, esquemas)
+src/app/       orquestación: corrida diaria, fuentes con respaldo, botón, vencimiento, auth
+src/index.ts   Worker (botón, cron, /health)
+tools/         report (local), daily (Actions), state-key, set-webhook
+config/        watchlist.json: la lista de seguimiento (pública)
 docs/spec.md   especificación
 ```
 
@@ -26,8 +37,13 @@ Requisitos: Node 22+ y una cuenta de Cloudflare.
 
 ```bash
 npm install
-npm test
-npm run typecheck
+npm test && npm run typecheck
 cp .dev.vars.example .dev.vars   # completar; nunca subir claves reales (el repo es público)
-npm run dev
+npm run report                   # evalúa la lista con datos reales y muestra el resumen (no manda nada)
 ```
+
+Secretos de GitHub: `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email"), `STATE_KEY`
+(`npm run state-key`), `PORTFOLIO` (tickers separados por coma) y, opcional, `TIINGO_KEY`.
+
+Worker: `wrangler secret put` de `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY` y
+`PROBE_TOKEN`; `npm run deploy`; después `WORKER_URL=https://… npm run set-webhook`.
