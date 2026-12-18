@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.14 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.15 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -125,7 +125,9 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
    - Resultado operativo después de impuestos (NOPAT) = resultado operativo × (1 − tasa efectiva de impuestos de los 12 meses).
    - Reinversión = capex − amortizaciones + variación del capital de trabajo. La variación del capital de trabajo sale
      del estado de flujo de caja de la SEC (aumento de cuentas a cobrar + aumento de inventarios − aumento de cuentas a
-     pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta alguno: la reinversión va sin capital de trabajo y con una alerta.
+     pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta cobrar o pagar: la reinversión va sin capital de
+     trabajo y con una alerta. Inventarios es opcional (hay empresas sin inventario). En IFRS cobrar e inventarios vienen
+     como "disminución (aumento)": se les da vuelta el signo.
    - Capital invertido = deuda + arrendamientos operativos (corrientes y no corrientes) + patrimonio − caja (mismas
      recetas que el EV). **Arrendamientos [DECIDIDA 2026-12-18]**, como el curso; si la empresa no los informa, va sin ellos.
    - Rentabilidad sobre el capital (ROIC) = NOPAT / capital invertido.
@@ -461,6 +463,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.15 · Núcleo de §3.4 implementado (`src/core/valuation/intrinsic.ts`, sin integrar todavía a la evaluación ni a los mensajes). Precisión: inventarios opcionales en el capital de trabajo (empresas sin inventario); signos de IFRS. Primera mirada con datos reales (parámetros sin tocar): Apple da crecimiento 0 % (casi no reinvierte: devuelve el flujo con recompras), Microsoft ~14,6 %, NVIDIA ~15,3 %.
 - 2026-12-18 · v0.14 · §3.4 cerrada: capex de mantenimiento = amortizaciones (tope: capex total), impuestos fuera de rango → 21 %. §6.7 decidida: informe a pedido para cualquier ticker de la SEC. Decisión de Bruno.
 - 2026-12-18 · v0.13 · §3.4: flujo libre con solo el capex de mantenimiento (como el curso de referencia; estimado = amortizaciones, a confirmar), crecimiento = mediana de 5 ejercicios de reinversión × ROIC, arrendamientos en el capital invertido. Verificado con Microsoft que ventas, EBIT e impuestos de la SEC coinciden con el curso. Propuesta §6.7: informe con tablas solo a pedido (plantilla fija servida por el Worker, workflow lanzado desde Telegram). Decisión de Bruno.
 - 2026-12-18 · v0.12 · §3.4 decidida: valor intrínseco por DCF en dos etapas (10 años a g₁ + perpetuidad a 2,5 %), flujo libre de 12 meses menos pagos en acciones, g₁ por fundamentales (reinversión con capital de trabajo × ROIC) acotado a [0 %, 30 %], sensibilidad con g₁ − 3 puntos (editable); solo contexto hasta después de la semana en sombra. A confirmar: tasa de impuestos fuera de rango. §3.3: propuesta de indicios de texto con Groq, nunca como fuente de cifras. Decisión de Bruno.

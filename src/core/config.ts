@@ -55,6 +55,27 @@ export interface ValuationConfig {
     staleDaysTtm: number;
     staleDaysAnnual: number;
   };
+  /** valor intrínseco y margen de seguridad (spec §3.4): solo contexto, no decide la categoría */
+  intrinsic: IntrinsicConfig;
+}
+
+/** Parámetros del flujo de caja descontado en dos etapas (spec §3.4). Hipótesis editables. */
+export interface IntrinsicConfig {
+  /** años de la primera etapa (crecimiento g₁) */
+  projectionYears: number;
+  /** crecimiento perpetuo desde el año siguiente a la primera etapa */
+  terminalGrowth: number;
+  /** límites de g₁ */
+  growthFloor: number;
+  growthCap: number;
+  /** ejercicios anuales (los últimos presentados) de los que se toma la mediana de reinversión × ROIC */
+  growthYears: number;
+  /** mínimo de ejercicios válidos entre esos para estimar g₁ */
+  minGrowthYears: number;
+  /** puntos que se le restan a g₁ para la línea de sensibilidad (con piso en `growthFloor`) */
+  sensitivityDelta: number;
+  /** tasa de impuestos que se usa si la efectiva sale de [flags.taxRateMin, flags.taxRateMax] (federal de EE.UU.) */
+  fallbackTaxRate: number;
 }
 
 export const VALUATION_CONFIG: ValuationConfig = {
@@ -81,6 +102,16 @@ export const VALUATION_CONFIG: ValuationConfig = {
     sharesJump: 0.05,
     staleDaysTtm: 140,
     staleDaysAnnual: 480,
+  },
+  intrinsic: {
+    projectionYears: 10,
+    terminalGrowth: 0.025,
+    growthFloor: 0,
+    growthCap: 0.3,
+    growthYears: 5,
+    minGrowthYears: 3,
+    sensitivityDelta: 0.03,
+    fallbackTaxRate: 0.21,
   },
 };
 

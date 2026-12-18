@@ -20,6 +20,11 @@ export interface CompanySpec {
   debt?: PerYear | null;
   cash?: PerYear | null;
   equity?: PerYear;
+  /** otros conceptos de flujo (acumulados como los demás) y de balance, por nombre XBRL */
+  extraFlows?: Record<string, PerYear>;
+  extraInstants?: Record<string, PerYear>;
+  /** quita conceptos de los de siempre (p. ej. para probar que falta uno) */
+  omit?: readonly string[];
   /** 'quarterly' = 10-Q + 10-K; 'annual' = solo 20-F */
   reporting?: 'quarterly' | 'annual';
   /** días entre el cierre y la presentación */
@@ -46,10 +51,12 @@ export function makeFacts(s: CompanySpec): Record<string, Fact[]> {
     ['IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest', s.pretax ?? ((y) => s.netIncome(y) / 0.79)],
     ['IncomeTaxExpenseBenefit', s.tax ?? ((y) => s.netIncome(y) / 0.79 - s.netIncome(y))],
   ];
+  flows.push(...Object.entries(s.extraFlows ?? {}));
   const instants: [string, PerYear | null | undefined][] = [
     ['LongTermDebt', s.debt === undefined ? () => 200 : s.debt],
     ['CashAndCashEquivalentsAtCarryingValue', s.cash === undefined ? () => 50 : s.cash],
     ['StockholdersEquity', s.equity ?? (() => 500)],
+    ...Object.entries(s.extraInstants ?? {}),
   ];
   const shares = s.shares ?? (() => 10);
 
@@ -79,6 +86,7 @@ export function makeFacts(s: CompanySpec): Record<string, Fact[]> {
       push('EntityCommonStockSharesOutstanding', { end: addDays(r.filed, -5), val: shares(Number(r.filed.slice(0, 4))), form: r.form, filed: r.filed });
     }
   }
+  for (const t of s.omit ?? []) delete out[t];
   return out;
 }
 

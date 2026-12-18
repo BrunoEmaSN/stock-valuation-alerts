@@ -5,6 +5,7 @@
 import { VALUATION_CONFIG_PREFIX, configVersion, type ValuationConfig } from '../config';
 import { daysBetween, monthEndsBefore } from '../dates';
 import { TAGS, lastTwoAnnual, latestInstant, ttm, type FactsByTag } from './facts';
+import { median } from './stats';
 import { closeAtOrBefore, pointAt, type ExclusionReason, type Point, type PriceSeries, type WatchEntry } from './point';
 
 export type Category = 'barata' | 'normal' | 'cara';
@@ -70,12 +71,7 @@ export function percentileOf(values: readonly number[], x: number): number {
   return values.filter((v) => v <= x).length / values.length;
 }
 
-export function median(values: readonly number[]): number {
-  if (values.length === 0) throw new Error('mediana de una lista vacía');
-  const s = [...values].sort((a, b) => a - b);
-  const n = s.length;
-  return n % 2 ? (s[(n - 1) / 2] as number) : ((s[n / 2 - 1] as number) + (s[n / 2] as number)) / 2;
-}
+export { median };
 
 /**
  * Categoría por percentil. Histéresis: para SALIR de "barata" o "cara" el percentil tiene que cruzar el umbral más la
