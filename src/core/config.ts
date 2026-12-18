@@ -86,3 +86,38 @@ export const VALUATION_CONFIG: ValuationConfig = {
 
 export const VALUATION_CONFIG_PREFIX = 'val1';
 export const VALUATION_CONFIG_VERSION = configVersion(VALUATION_CONFIG_PREFIX, VALUATION_CONFIG);
+
+/** Parámetros de la lista y de los avisos (spec §2, §5 y §6). No cambian ningún cálculo de valuación. */
+export interface AlertsConfig {
+  /** tamaño de la lista: mínimo, acciones "completas" y máximo total (spec §2) */
+  minWatch: number;
+  maxFull: number;
+  maxWatch: number;
+  /** días sin ningún mensaje para que salga el mensaje mensual garantizado */
+  monthlySilenceDays: number;
+  /** días hábiles seguidos sin poder evaluar para mandar el aviso de problema */
+  failureAlertDays: number;
+  /** huso horario de Argentina, en minutos respecto de UTC (no cambia de hora) */
+  utcOffsetMinutes: number;
+  /** hora local (minutos desde las 00:00) a partir de la cual el aviso se marca como atrasado */
+  lateAfterLocalMinutes: number;
+  /** largo máximo de un mensaje de Telegram (límite 4096): más largo se parte en varios */
+  maxMessageChars: number;
+  /** botones "Ver detalle" por fila */
+  buttonsPerRow: number;
+  /** horas tras las que se quitan los botones "Ver detalle" (spec §6.6) */
+  buttonTtlHours: number;
+}
+
+export const ALERTS_CONFIG: AlertsConfig = {
+  minWatch: 3,
+  maxFull: 15,
+  maxWatch: 20,
+  monthlySilenceDays: 30,
+  failureAlertDays: 3,
+  utcOffsetMinutes: -180,
+  lateAfterLocalMinutes: 9 * 60,
+  maxMessageChars: 4096,
+  buttonsPerRow: 2,
+  buttonTtlHours: 5,
+};

@@ -4,7 +4,8 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-const MAX_TEXT = 4000; // el límite de Telegram es 4096
+/** Límite de Telegram para el texto de un mensaje. Más largo = error explícito (nunca recortar en silencio). */
+export const MAX_TEXT = 4096;
 const MAX_CALLBACK_BYTES = 64;
 
 function keyboard(rows: readonly (readonly InlineButton[])[]) {
@@ -37,11 +38,13 @@ export class TelegramNotifier implements NotifierPort {
 
   /** El texto debe venir ya escapado (`escapeHtml`) donde incluya datos variables: se envía con parse_mode HTML. */
   async send(text: string, opts?: SendOptions): Promise<void> {
+    if (text.length > MAX_TEXT) throw new Error(`mensaje de ${text.length} caracteres: excede ${MAX_TEXT} (hay que partirlo antes)`);
     await this.call('sendMessage', {
       chat_id: this.chatId,
-      text: text.slice(0, MAX_TEXT),
+      text,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
+      ...(opts?.silent ? { disable_notification: true } : {}),
       ...(opts?.buttons ? { reply_markup: keyboard(opts.buttons) } : {}),
     });
   }

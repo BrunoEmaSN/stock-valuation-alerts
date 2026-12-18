@@ -38,3 +38,27 @@ export function monthEndsBefore(asOf: string, n: number): string[] {
   for (let k = n; k >= 1; k--) out.push(fromMs(Date.UTC(y, m - k + 1, 0)));
   return out;
 }
+
+const MINUTE_MS = 60_000;
+
+/** Fecha local (AAAA-MM-DD) de un instante, con un huso fijo en minutos respecto de UTC (Argentina: −180). */
+export const localDate = (t: number, offsetMinutes: number): string => fromMs(t + offsetMinutes * MINUTE_MS);
+
+/** Minutos desde las 00:00 locales de un instante. */
+export function localMinutes(t: number, offsetMinutes: number): number {
+  const d = new Date(t + offsetMinutes * MINUTE_MS);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+/** Lunes a viernes (los feriados no se distinguen: esos días los precios no cambian). */
+export function isWeekday(d: string): boolean {
+  const w = new Date(dayMs(d)).getUTCDay();
+  return w !== 0 && w !== 6;
+}
+
+/** Día hábil anterior a `d` (el del lunes es el viernes). */
+export function previousBusinessDay(d: string): string {
+  let x = addDays(d, -1);
+  while (!isWeekday(x)) x = addDays(x, -1);
+  return x;
+}

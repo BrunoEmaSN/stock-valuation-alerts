@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.7 (2026-12-18).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.8 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -31,6 +31,9 @@ Es un **tablero de valuación, no una señal de compra.** La evidencia es que la
     solo con su categoría (cara / normal / barata / sin datos), sin números. El detalle se pide con un botón (§6.6).
   - Las acciones de la cartera son siempre "completas": si la cartera tiene más de 15, error explícito por Telegram.
   - **Más de 20: error explícito** al cargar la lista; no se evalúa ninguna en silencio a medias (regla 4).
+  - **Menos de 3, tickers repetidos o un ticker de la cartera que no está en la lista: también error** **[DECIDIDA 2026-12-17]**.
+    Cualquier error de configuración: no se evalúa ninguna, se avisa por Telegram (una vez por día; el día queda procesado)
+    y nunca se escribe en los registros (puede nombrar tickers de la cartera).
   - Cuáles son completas: primero las de la cartera, después el orden de la lista de seguimiento.
 
 ## 3. Qué significa "cara" o "barata"
@@ -48,6 +51,15 @@ banda, mínimos) son hipótesis y viven en `src/core/config.ts`.
    - Con trimestrales: últimos 12 meses con los 10-Q/10-K presentados hasta esa fecha.
    - Emisores extranjeros (solo anual): el último 20-F presentado hasta esa fecha.
    - Precio y cifras por acción ajustados por desdoblamientos de forma coherente (misma base en toda la serie).
+   - **Detalles [DECIDIDA 2026-12-17]:**
+     - "Ya presentadas" = presentadas **estrictamente antes** del día del precio usado: un informe presentado ese mismo día
+       (quizás después del cierre) entra al día siguiente. Cuesta, como mucho, un día de atraso; nunca mira el futuro.
+     - Capitalización en la base de unidades actual: precios ajustados solo por desdoblamientos de la unidad cotizada,
+       más la lista de esos desdoblamientos; unidades = acciones ordinarias informadas / acciones por unidad a esa fecha ×
+       desdoblamientos posteriores.
+     - Las acciones por unidad cotizada pueden cambiar con el tiempo (escalones por fecha en la lista de seguimiento), para
+       ADRs cuyo ratio cambia con un desdoblamiento de las ordinarias (YPF, ago-2026).
+     - El EV exige deuda **y** caja informadas: si falta una, no hay EV ni EV/EBITDA (alerta), en vez de suponer 0.
 3. **Meses no válidos:** un mes con ganancia (o EBITDA) ≤ 0, o sin cifras presentadas, queda **fuera** de la historia.
 4. **Percentil** del múltiplo de hoy dentro de los meses válidos:
    - ≤ 25 %: **barata**.
@@ -55,6 +67,8 @@ banda, mínimos) son hipótesis y viven en `src/core/config.ts`.
    - En el medio: **normal**.
    - **Sin datos**, con el motivo, si: el múltiplo de hoy no se puede calcular (ganancia ≤ 0); hay menos de **60 meses
      válidos**; o más del **20 %** de los meses de la ventana quedaron fuera (esa historia no representa a la empresa).
+   - **[ABIERTA]** Con 120 meses, el tope de 20 % excluidos exige ≥ 96 meses válidos, así que el mínimo de 60 nunca
+     decide. Opciones: dejarlo así (60 queda como red de seguridad), o relajar el 20 %, o subir el mínimo.
 5. **Histéresis** de 5 puntos: para salir de "barata" o "cara" hay que cruzar el umbral más la banda. Evita avisos de ida y vuelta.
 
 Por qué mensual y no por cierre de ejercicio (la versión v0): con 10 puntos anuales los percentiles van de a 10 puntos
@@ -160,6 +174,14 @@ cuenta (documentación de Cloudflare, 2026-12-17). Los ~5 MB de la SEC no entran
 ### Estado entre corridas **[DECIDIDA: JSON en una rama `estado`]**
 Contenido: último día procesado, última categoría de cada acción de la lista y fecha del último mensaje enviado.
 **Nunca incluye la cartera.**
+
+**Parte pública y parte privada [DECIDIDA 2026-12-17].** Las fechas de los mensajes, cruzadas con el historial público
+de categorías, delatarían la cartera (un mensaje el día en que solo una acción pasó a "cara" dice que es tuya). Por eso:
+- **Pública, en claro:** categorías, último día procesado, mes del último control del mensual, contador de fallas.
+- **Privada, cifrada** (AES-GCM, clave en el secreto `STATE_KEY`): fechas del último mensaje y todo lo de los mensajes
+  enviados, incluidos los `message_id` y horas de envío de los botones (§6.6). El Worker, que quita los botones, necesita
+  la misma clave como secreto de Cloudflare.
+- Prueba: con y sin cartera, el estado público que deja una corrida es idéntico.
 | Opción | A favor | En contra |
 |---|---|---|
 | **JSON en una rama aparte `estado`**, con commit del workflow (`GITHUB_TOKEN` con `contents: write`) | Simple, sin credenciales extra. Historial de categorías auditable. Probable actividad contra la desactivación. | Público; un commit por día (fuera de `main`) |
@@ -170,9 +192,10 @@ Contenido: último día procesado, última categoría de cada acción de la list
 Si el estado se pierde, la consecuencia es benigna: llega, por única vez, un resumen completo de más.
 
 ### Secretos (en GitHub)
-`TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email", lo exige la SEC) y `PORTFOLIO` (tickers de
-la cartera separados por coma, p. ej. `KO,YPF`). Opcionales: `ALPHAVANTAGE_KEY`, `TIINGO_KEY`.
-En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`.
+`TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email", lo exige la SEC), `PORTFOLIO` (tickers de
+la cartera separados por coma, p. ej. `KO,YPF`) y `STATE_KEY` (clave de la parte privada del estado). Opcionales:
+`ALPHAVANTAGE_KEY`, `TIINGO_KEY`.
+En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY`.
 
 ## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado]**
 
@@ -192,8 +215,18 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    - el estado de cada empresa de tu cartera;
    - la acción más cerca de entrar en "barata".
    Sirve de resumen y de testigo de que el sistema sigue vivo. Así nunca pasan más de ~30 días sin un mensaje.
+   - **Precisión [DECIDIDA 2026-12-17]:** sale en la **primera corrida programada del mes** (normalmente el primer día
+     hábil; si ese día falló, el siguiente) y los 30 días cuentan **cualquier mensaje salvo un mensual anterior**. Con la
+     regla literal, un mensual el 2 de febrero bloquearía el de marzo (28 días) y pasarían ~60 días. La corrida a mano no
+     consume el control del mes.
+   - Si ese día también hay novedades, sale **un solo mensaje**: el resumen, con las novedades arriba.
 3. **Errores:** si una corrida no puede evaluar (la SEC o Yahoo caídos), no manda novedades falsas. Si falla 3 días
    hábiles seguidos, manda un único aviso de problema.
+   - **[DECIDIDA 2026-12-17]** Una acción cuyas fuentes no respondieron **no** pasa a "sin datos" (eso dispararía un
+     aviso falso de la cartera): conserva su última categoría, no avisa, se compara de nuevo al día siguiente y figura
+     como "sin actualizar hoy" en el resumen. Si no respondió ninguna, el día no queda procesado (el segundo disparo
+     reintenta) y suma al contador de fallas (una vez por día). La corrida a mano que no puede evaluar lo dice siempre.
+   - Mensajes de más de 4096 caracteres (límite de Telegram): se parten por bloques, sin cortar una acción; nunca se recortan.
 4. **Formato [DECIDIDA 2026-12-17: ordenado por urgencia]:** el mensaje agrupa las acciones según cuánto conviene
    revisarlas y qué riesgo hay en no mirarlas. Cada grupo lleva en el título cuántas tiene, y solo aparece si tiene alguna:
    1. 🔴 **Revisar hoy (N)** — de tu cartera: pasa a "sin datos" (pérdidas, datos rotos) o pasa a "cara".
@@ -217,7 +250,8 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    - La respuesta dice de qué día son los números (los de la última corrida).
    - **Vencimiento [DECIDIDA 2026-12-17]: los botones desaparecen a las 5 h** de enviado el mensaje (parámetro en
      `src/core/config.ts`). El mensaje queda; solo se le quitan los botones (`editMessageReplyMarkup` de Telegram).
-     - Al enviar, el workflow guarda en la rama `estado` el `message_id` y la hora de envío (no son datos sensibles).
+     - Al enviar, el workflow guarda en la rama `estado` el `message_id` y la hora de envío, **en la parte privada cifrada**
+       (§5: las horas de envío delatarían la cartera).
      - **Cron del Worker** (1 de los 5 crons gratuitos de la cuenta), cada hora entre las 13 y las 15 de Argentina: a
        los mensajes con 5 h o más que todavía tienen botones se los quita. Es el mismo cron del respaldo de §12.
      - **Respaldo al tocar:** si el cron falló y se toca un botón vencido, el Worker no muestra el detalle, responde
@@ -291,6 +325,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-17 · v0.8 · Decisiones de implementación del núcleo (§11.2): cifras presentadas estrictamente antes del día del precio; capitalización en base actual con lista de desdoblamientos y acciones por unidad por fecha; EV exige deuda y caja. Estado partido en público y privado cifrado (`STATE_KEY`), porque las fechas de mensajes delatarían la cartera. Mensual: primera corrida programada del mes, sin contar mensuales anteriores; un solo mensaje si coincide con novedades. Acción sin respuesta de las fuentes: conserva categoría y no avisa. Errores de configuración (incluida lista < 3). Abierta: mínimo de 60 meses frente al tope de 20 %. Decisión de Bruno.
 - 2026-12-18 · v0.7 · Resultado de la prueba desde GitHub (§12): SEC, Yahoo, Tesoro y Alpha Vantage responden; FRED no, y se saca de las fuentes de la tasa (queda Tesoro → Yahoo `^TNX`). Decisión de Bruno.
 - 2026-12-17 · v0.6 · Los botones "Ver detalle" desaparecen a las 5 h del envío: cron del Worker que los quita + control al tocar como respaldo. Decisión de Bruno.
 - 2026-12-17 · v0.5 · Lista de 3 a 15 completas + 16 a 20 solo con categoría y botón "Ver detalle" (atendido por el Worker); más de 20, error. Aviso aparte y silencioso cuando una acción que no tenés sale de barata. Mensaje ordenado por urgencia (Revisar hoy / Para mirar / Sin cambios). Datos viejos: se mantiene medir desde el fin del período. §12 aprobada. Decisión de Bruno.

@@ -7,6 +7,8 @@ export interface InlineButton {
 export interface SendOptions {
   /** filas de botones debajo del mensaje */
   buttons?: readonly (readonly InlineButton[])[];
+  /** sin sonido ni vibración (Telegram `disable_notification`) */
+  silent?: boolean;
 }
 
 export interface NotifierPort {
