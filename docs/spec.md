@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.13 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.14 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -108,8 +108,13 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
    (`ShareBasedCompensation`), de los últimos 12 meses.
    - **Solo el capex de mantenimiento [DECIDIDA 2026-12-18]**, como en el método del curso de referencia: el capex de
      expansión es una decisión de asignación de capital (se muestra en "¿dónde fue el flujo libre?"), no un costo de
-     mantener el negocio. La SEC no lo separa: **[A CONFIRMAR]** se estima como las amortizaciones de los 12 meses, con
-     tope en el capex total (capex de expansión = capex total − mantenimiento).
+     mantener el negocio. La SEC no lo separa: **[DECIDIDA 2026-12-18]** capex de mantenimiento = amortizaciones de los 12
+     meses, con tope en el capex total; capex de expansión = capex total − mantenimiento. Las amortizaciones incluyen las
+     de intangibles de compras (no son capex), así que en empresas que compran mucho el mantenimiento sale más alto: error
+     conservador. Si la empresa no informa amortizaciones: se resta todo el capex y va una alerta. Así, la reinversión
+     del punto 4 (capex − amortizaciones + capital de trabajo) es justamente el capex de expansión más el capital de
+     trabajo: lo que no se resta del flujo es lo que hace crecer. Microsoft 2026: amortizaciones 34,3 de un capex de
+     115,9 → flujo libre ≈ 182,9 − 34,3 − 12,4 (acciones) = 136,2 mil millones (el curso: 137,5).
    - Riesgo aceptado: el crecimiento (punto 4) sale de reinvertir, y esa reinversión ya no se resta del flujo. Es más
      optimista que restar todo el capex (en Microsoft 2026, el flujo pasa de ~67 a ~137 mil millones). Lo compensa en
      parte el margen de seguridad; se revisa en la semana en sombra.
@@ -149,10 +154,10 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
 11. **Datos (Microsoft verificado 2026-12-18):** ventas, EBIT e impuestos de la SEC coinciden con el curso. Se agregan los conceptos de pagos en acciones, capital de trabajo, arrendamientos operativos y tasa de impuestos a las
     equivalencias de §4. Microsoft no informa las amortizaciones con los nombres actuales (usa `Depreciation`): se suma
     como alternativa (hoy su EBITDA da vacío, sin efecto porque su múltiplo es P/E).
-12. **[A CONFIRMAR]** Tasa de impuestos fuera de [0 %, 45 %] (ya es alerta de §8): se usa 21 % (tasa federal de
-    EE.UU.) como parámetro, para que un cargo único no deforme el NOPAT. Alternativa: sin valor.
+12. **[DECIDIDA 2026-12-18]** Tasa de impuestos fuera de [0 %, 45 %] (ya es alerta de §8): se usa 21 % (tasa federal
+    de EE.UU.) como parámetro, para que un cargo único no deforme el NOPAT.
 
-13. **[PROPUESTA 2026-12-18] Informe con tablas, solo a pedido** (no diario): ver §6.7. En Telegram queda una línea por
+13. **[DECIDIDA 2026-12-18] Informe con tablas, solo a pedido** (no diario): ver §6.7. En Telegram queda una línea por
     acción (precio, valor, margen y sensibilidad); las tablas de 10 años van en el informe.
 
 **Fuera de esta sección:** ningún dato sale de una IA. Ver §3.3 (uso de Groq para indicios de texto).
@@ -366,7 +371,7 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
        todo zod. **Sin verificar** que entre en los 10 ms de CPU del plan gratuito: medir en la semana en sombra; si no
        entra, pasar esos esquemas a `zod/mini`.
 
-7. **[PROPUESTA 2026-12-18] Informe con tablas, solo a pedido (§3.4.13).** Nada se genera a diario: una plantilla fija
+7. **[DECIDIDA 2026-12-18] Informe con tablas, solo a pedido (§3.4.13).** Nada se genera a diario: una plantilla fija
    y los datos se calculan solo cuando se piden.
    - **Plantilla:** una sola página HTML en el repo, servida por el Worker en `/informe` (texto fijo, sin cálculo: no
      pesa en los 10 ms de CPU). Cambia solo cuando cambia el código. Al abrirse lee los datos del informe y arma las tablas.
@@ -383,8 +388,9 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      expansión, capital de trabajo), "¿dónde fue el flujo libre?" (capex de expansión, adquisiciones, recompras, deuda
      neta, dividendos, en % del flujo libre) y el DCF (10 años proyectados, valor terminal, descuento). Cada informe
      muestra su fecha.
-   - **[ABIERTA]** ¿Solo acciones de la lista o cualquier ticker de la SEC? (Un ticker de fuera de la lista no delata la
-     cartera, que está dentro de la lista.)
+   - **Cualquier ticker de la SEC [DECIDIDA 2026-12-18]**, no solo los de la lista (sirve para explorar antes de
+     agregar). El CIK sale del listado público de la SEC (`company_tickers.json`); para uno de fuera de la lista se usan
+     los valores por defecto (P/E, 1 acción por unidad, prima por defecto) y el informe lo dice.
 
 ## 7. Configuración
 
@@ -455,6 +461,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.14 · §3.4 cerrada: capex de mantenimiento = amortizaciones (tope: capex total), impuestos fuera de rango → 21 %. §6.7 decidida: informe a pedido para cualquier ticker de la SEC. Decisión de Bruno.
 - 2026-12-18 · v0.13 · §3.4: flujo libre con solo el capex de mantenimiento (como el curso de referencia; estimado = amortizaciones, a confirmar), crecimiento = mediana de 5 ejercicios de reinversión × ROIC, arrendamientos en el capital invertido. Verificado con Microsoft que ventas, EBIT e impuestos de la SEC coinciden con el curso. Propuesta §6.7: informe con tablas solo a pedido (plantilla fija servida por el Worker, workflow lanzado desde Telegram). Decisión de Bruno.
 - 2026-12-18 · v0.12 · §3.4 decidida: valor intrínseco por DCF en dos etapas (10 años a g₁ + perpetuidad a 2,5 %), flujo libre de 12 meses menos pagos en acciones, g₁ por fundamentales (reinversión con capital de trabajo × ROIC) acotado a [0 %, 30 %], sensibilidad con g₁ − 3 puntos (editable); solo contexto hasta después de la semana en sombra. A confirmar: tasa de impuestos fuera de rango. §3.3: propuesta de indicios de texto con Groq, nunca como fuente de cifras. Decisión de Bruno.
 - 2026-12-18 · Las fichas guardan de qué fuente salieron los balances, el precio y la tasa (§4.1 ya lo pedía y no se cumplía); el registro de Actions cuenta los precios por fuente, sin nombrar acciones. Los secretos se leen sin espacios ni saltos de línea en los bordes (un `TELEGRAM_TOKEN` mal pegado hizo fallar la primera corrida con HTTP 404). Decisión de Bruno.
