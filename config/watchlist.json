@@ -1,7 +1,7 @@
 {
   "stocks": [
-    { "ticker": "KO", "name": "Coca-Cola", "cik": "21344", "primary": "pe", "sharesPerUnit": 1, "riskPremium": 0.03 },
-    { "ticker": "PEP", "name": "PepsiCo", "cik": "77476", "primary": "pe", "sharesPerUnit": 1, "riskPremium": 0.03 },
-    { "ticker": "YPF", "name": "YPF", "cik": "904851", "primary": "ev_ebitda", "sharesPerUnit": 1, "riskPremium": 0.08 }
+    { "ticker": "NVDA", "name": "NVIDIA Corporation", "cik": "1045810", "primary": "pe", "sharesPerUnit": 1, "riskPremium": 0.03 },
+    { "ticker": "AAPL", "name": "Apple Inc.", "cik": "320193", "primary": "pe", "sharesPerUnit": 1, "riskPremium": 0.03 },
+    { "ticker": "MSFT", "name": "Microsoft Corporation", "cik": "789019", "primary": "pe", "sharesPerUnit": 1, "riskPremium": 0.03 }
   ]
 }

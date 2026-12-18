@@ -145,6 +145,12 @@ Reglas de precio:
   años da "sin datos" (demasiados meses fuera) hasta juntar historia. Su ganancia neta 2025 fue negativa (USD −826 M),
   así que el P/E tampoco aplica: por eso usa EV/EBITDA. El desdoblamiento de ago-2026 todavía no aparece en la SEC (el
   último 20-F, de mar-2026, informa 393 M de acciones): se verá en el próximo y lo marcará la alerta de acciones.
+- **[PENDIENTE 2026-12-18] ETFs (p. ej. SPY):** no presentan balances de empresa en la SEC (`companyfacts` da 404): con
+  la regla actual no se pueden evaluar. Quedan fuera de la lista hasta definir cómo valuarlos (p. ej., P/E del índice).
+- **[PENDIENTE 2026-12-18] Varias clases de acciones (p. ej. Alphabet: A, B y C):** no informan el total en
+  `dei:EntityCommonStockSharesOutstanding` (lo informan por clase, con dimensiones, que `companyfacts` no trae), así que
+  la capitalización no se puede calcular y da "sin datos". Propuesta: usar como respaldo el promedio ponderado de
+  acciones diluidas del estado de resultados. Mientras tanto, GOOGL queda fuera de la lista.
 - **Peso de los datos:** el `companyfacts` de una empresa grande pesa ~5 MB. Ver sección 5.
 
 ## 5. Dónde corre cada cosa **[DECIDIDA 2026-12-17: todo en GitHub Actions]**
