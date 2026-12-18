@@ -36,16 +36,20 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 ## Arquitectura (puertos y adaptadores)
 ```
 src/core/      núcleo PURO: config (parámetros), dates, valuation/ (facts, point, evaluate, intrinsic, tables, stats),
-               watchlist, alerts/ (decide, format), report (informe a pedido)
-src/ports/     contratos: NotifierPort, FundamentalsPort/PricesPort/RatePort, ProviderError
-src/adapters/  http (getJson/getText) · fundamentals/sec · prices/{yahoo,tiingo} · rates/treasury · notify/telegram ·
-               state/{crypto,files,schemas} · d1 (sin uso)
-src/app/       orquestación: daily (corrida diaria), evaluate-all, fallback (fuentes en orden), informe, pedido (cifrado),
-               button, expire, auth
-src/index.ts   Worker: POST /telegram (botón), scheduled (vencimiento de botones), /health
+               watchlist, alerts/ (decide, format), report (informe a pedido), report-page (HTML del informe),
+               insiders (equipo directivo: formulario 4, 8-K, trayectoria)
+src/ports/     contratos: NotifierPort, FundamentalsPort/PricesPort/RatePort/FilingsPort, ProfilePort (IA),
+               WorkflowPort, ProviderError
+src/adapters/  http (getJson/getText) · fundamentals/{sec,sec-filings} · prices/{yahoo,tiingo} · rates/treasury ·
+               notify/telegram · ai/groq · github (workflow_dispatch) · state/{crypto,files,schemas} · d1 (sin uso)
+src/app/       orquestación: daily (corrida diaria), evaluate-all, fallback (fuentes en orden), informe, people (equipo
+               directivo), pedido (cifrado), command (/informe), informe-page (GET /informe), informe-aviso, button,
+               expire, auth
+src/index.ts   Worker: POST /telegram (botón y /informe), GET /informe, scheduled (vencimiento de botones), /health
 tools/         report (local, sin mandar) · daily (Actions) · informe (local y Actions) · state-key · set-webhook
 config/        watchlist.json (lista pública, validada con zod)
-test/          boundaries · valuation.core · intrinsic · tables · informe · alerts · sources · daily · button · infra (sin internet)
+test/          boundaries · valuation.core · intrinsic · tables · informe · informe-page · insiders · filings · groq ·
+               people · alerts · sources · daily · button · infra (sin internet)
 docs/spec.md   la especificación sobre la que se itera
 ```
 

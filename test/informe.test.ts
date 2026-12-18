@@ -83,7 +83,7 @@ describe('informe (núcleo)', () => {
     const e = entry();
     const evaluation = evaluate({ entry: e, facts, prices, riskFree: 0.045, asOf: AS_OF }, CFG);
     const inf = buildInforme({ entry: e, inList: true, facts, evaluation, asOf: AS_OF, sources: { facts: 'sec', prices: 'yahoo', rate: 'treasury' } }, CFG, REPORT_CONFIG);
-    expect(inf).toMatchObject({ v: 3, ticker: 'TEST', inList: true, primary: 'pe', riskPremium: 0.03, asOf: AS_OF });
+    expect(inf).toMatchObject({ v: 4, ticker: 'TEST', inList: true, primary: 'pe', riskPremium: 0.03, asOf: AS_OF });
     expect(inf.tables).toEqual(financialTables(knownBefore(facts, TODAY), CFG, REPORT_CONFIG));
     if (!evaluation.intrinsic?.ok) throw new Error('sin valor');
     expect(inf.dcf?.equityValue).toBeCloseTo(evaluation.intrinsic.value.equityValue, 6);

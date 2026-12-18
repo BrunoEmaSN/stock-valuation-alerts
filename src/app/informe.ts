@@ -7,10 +7,12 @@ import { addDays } from '../core/dates';
 import { buildInforme, defaultEntry, type Informe } from '../core/report';
 import { evaluate, type Verdict } from '../core/valuation/evaluate';
 import type { WatchEntry } from '../core/valuation/point';
+import type { LeadershipProfile } from '../core/insiders';
 import type { TickerDirectoryPort } from '../ports/sources';
 import type { Sources } from './evaluate-all';
 import { AllSourcesFailed, firstOk } from './fallback';
 import { TICKER_RE } from './pedido';
+import { gatherPeople, type PeopleDeps } from './people';
 
 export { TICKER_RE };
 
@@ -31,6 +33,8 @@ export interface InformesInput {
   previous?: Readonly<Record<string, Verdict>>;
   sources: Sources;
   directory: TickerDirectoryPort;
+  /** equipo directivo (spec §6.7); sin esto, el informe sale sin esa sección */
+  people?: { deps: PeopleDeps; previousProfiles?: Readonly<Record<string, LeadershipProfile>> };
 }
 
 export interface InformesOutput {
@@ -91,6 +95,10 @@ export async function buildInformes(input: InformesInput, cfg: ValuationConfig, 
       if (!(e instanceof AllSourcesFailed)) throw e;
       out.withoutPrice.push(t);
     }
+    const prev = input.people?.previousProfiles?.[t];
+    const people = input.people
+      ? await gatherPeople({ ticker: t, name: entry.name, cik: entry.cik, asOf: input.asOf, ...(prev ? { previousProfile: prev } : {}) }, input.people.deps, report)
+      : undefined;
     const evaluation = prices
       ? evaluate({ entry, facts: facts.value, prices: prices.value, riskFree: rate?.value ?? null, previous: input.previous?.[t], asOf: input.asOf }, cfg)
       : undefined;
@@ -103,6 +111,7 @@ export async function buildInformes(input: InformesInput, cfg: ValuationConfig, 
           ...(evaluation ? { evaluation } : {}),
           asOf: input.asOf,
           sources: { facts: facts.source, ...(prices ? { prices: prices.source } : {}), ...(rate ? { rate: rate.source } : {}) },
+          ...(people ? { people } : {}),
         },
         cfg,
         report,

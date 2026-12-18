@@ -7,7 +7,8 @@
  *
  * GitHub Actions (workflow `informe`):
  *   npm run informe -- --ci
- *     Variables: PEDIDO (vacío, cifrado o ticker), STATE_DIR, STATE_KEY, SEC_USER_AGENT, PEDIDO_FILE; TIINGO_KEY opcional.
+ *     Variables: PEDIDO (vacío, cifrado o ticker), STATE_DIR, STATE_KEY, SEC_USER_AGENT, PEDIDO_FILE; TIINGO_KEY y
+ *     GROQ_API_KEY opcionales (sin la de Groq, el equipo directivo sale sin trayectoria).
  *     Regenera los informes de TODA la lista más el pedido y deja el resultado del pedido en PEDIDO_FILE (archivo
  *     temporal del runner: no se sube ni se imprime).
  *   npm run informe -- --avisar
@@ -19,14 +20,17 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { GroqProfiler } from '../src/adapters/ai/groq';
 import { SecFundamentals, SecTickers } from '../src/adapters/fundamentals/sec';
+import { SecFilings } from '../src/adapters/fundamentals/sec-filings';
 import { TiingoPrices } from '../src/adapters/prices/tiingo';
 import { YahooPrices, YahooTenYear } from '../src/adapters/prices/yahoo';
 import { TreasuryTenYear } from '../src/adapters/rates/treasury';
 import { TelegramNotifier } from '../src/adapters/notify/telegram';
-import { FileStateStore } from '../src/adapters/state/files';
+import { FileStateStore, readProfiles } from '../src/adapters/state/files';
 import type { Sources } from '../src/app/evaluate-all';
 import { UnknownTicker, buildInformes } from '../src/app/informe';
+import type { PeopleDeps } from '../src/app/people';
 import { avisoPedido, type PedidoResult } from '../src/app/informe-aviso';
 import { decodePedido } from '../src/app/pedido';
 import { parseWatchlist } from '../src/app/watchlist-config';
@@ -51,6 +55,17 @@ function sources(): Sources {
     prices: [new YahooPrices(), ...(tiingoKey ? [new TiingoPrices({ token: tiingoKey })] : [])],
     rates: [new TreasuryTenYear(), new YahooTenYear()],
   };
+}
+
+function peopleDeps(): PeopleDeps {
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  return { filings: new SecFilings({ userAgent: required('SEC_USER_AGENT') }), ...(groqKey ? { profiler: new GroqProfiler({ apiKey: groqKey }) } : {}) };
+}
+
+/** Conteos del equipo directivo, sin tickers (los registros de Actions son públicos). */
+function peopleCounts(informes: readonly Informe[]): string {
+  const n = (f: (i: Informe) => boolean) => informes.filter(f).length;
+  return `equipo directivo: formularios 4 ${n((i) => i.people?.insiders.ok === true)}/${informes.length}, 8-K ${n((i) => i.people?.leadership.ok === true)}/${informes.length}, trayectoria ${n((i) => i.people?.profile.ok === true)}/${informes.length}`;
 }
 
 /** Tablas en texto para la terminal (solo uso local). */
@@ -102,6 +117,19 @@ function printInforme(inf: Informe): void {
   row('Deuda neta amortizada', (r) => P(r.allocation.netDebtRepayment));
   row('Dividendos', (r) => P(r.allocation.dividends));
   row('Total', (r) => P(r.allocation.total));
+  const pp = inf.people;
+  if (pp) {
+    console.log('\nEQUIPO DIRECTIVO');
+    if (pp.profile.ok) console.log(pp.profile.value.text, `\n(fuentes: ${pp.profile.value.sources.map((s) => s.url).join(' ')})`);
+    else console.log(`Trayectoria: no disponible (${pp.profile.reason})`);
+    if (pp.insiders.ok) {
+      const v = pp.insiders.value;
+      const u = (x: number) => `USD ${(x / 1e6).toFixed(2)} M`;
+      console.log(`Formularios 4 (${v.filings}): compraron ${u(v.bought.usd)}, vendieron ${u(v.sold.usd)}, con plan ${u(v.plannedSold.usd)}; tienen ${((v.ownedFraction ?? 0) * 100).toFixed(3)} %`);
+    } else console.log(`Formularios 4: no disponible (${pp.insiders.reason})`);
+    if (pp.leadership.ok) for (const r of pp.leadership.value) console.log(`8-K 5.02 ${r.filed}: ${r.url}`);
+    else console.log(`8-K: no disponible (${pp.leadership.reason})`);
+  }
   if (inf.dcf) {
     console.log('\nDCF (miles de millones USD)');
     console.log('Año'.padEnd(22), inf.dcf.rows.map((r) => String(r.year).padStart(8)).join(''));
@@ -152,7 +180,12 @@ async function main(): Promise<void> {
     const state = await store.load();
     let out;
     try {
-      out = await buildInformes({ list, ...(requested ? { requested } : {}), wholeList: true, asOf, previous: state?.public.verdicts ?? {}, sources: sources(), directory }, VALUATION_CONFIG, REPORT_CONFIG);
+      const people = { deps: peopleDeps(), previousProfiles: await readProfiles(join(required('STATE_DIR'), 'informes')) };
+      out = await buildInformes(
+        { list, ...(requested ? { requested } : {}), wholeList: true, asOf, previous: state?.public.verdicts ?? {}, sources: sources(), directory, people },
+        VALUATION_CONFIG,
+        REPORT_CONFIG,
+      );
     } catch (e) {
       if (e instanceof UnknownTicker && requested) {
         await record({ ticker: requested, status: 'unknown' });
@@ -167,7 +200,7 @@ async function main(): Promise<void> {
       const t = requested.replace('.', '-');
       await record({ ticker: t, status: out.informes.some((i) => i.ticker === t) ? 'ok' : 'no_facts' });
     }
-    console.log(`OK: ${out.informes.length} informe(s) del cierre del ${asOf}; ${out.withoutPrice.length} sin precio; ${out.failed.length} sin balances.`);
+    console.log(`OK: ${out.informes.length} informe(s) del cierre del ${asOf}; ${out.withoutPrice.length} sin precio; ${out.failed.length} sin balances; ${peopleCounts(out.informes)}.`);
     return;
   }
 
@@ -175,7 +208,8 @@ async function main(): Promise<void> {
   const ticker = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--out');
   if (!ticker) throw new Error('uso: npm run informe -- TICKER [--out carpeta]');
   const outDir = args.includes('--out') ? (args[args.indexOf('--out') + 1] ?? '.informes') : '.informes';
-  const out = await buildInformes({ list, requested: ticker, wholeList: false, asOf, sources: sources(), directory }, VALUATION_CONFIG, REPORT_CONFIG);
+  const people = { deps: peopleDeps(), previousProfiles: await readProfiles(outDir) };
+  const out = await buildInformes({ list, requested: ticker, wholeList: false, asOf, sources: sources(), directory, people }, VALUATION_CONFIG, REPORT_CONFIG);
   for (const f of out.failed) console.error(`${f.ticker}: ${f.error}`);
   await mkdir(outDir, { recursive: true });
   for (const inf of out.informes) {

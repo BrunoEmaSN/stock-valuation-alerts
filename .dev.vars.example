@@ -22,3 +22,4 @@ PROBE_TOKEN=
 
 # User-Agent para la SEC: "Nombre email" (lo exige la SEC)
 SEC_USER_AGENT=
+GROQ_API_KEY=

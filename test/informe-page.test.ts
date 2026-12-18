@@ -9,6 +9,7 @@ import { decodePedido } from '../src/app/pedido';
 import { REPORT_CONFIG, VALUATION_CONFIG as CFG } from '../src/core/config';
 import { buildInforme, type Informe } from '../src/core/report';
 import { pct } from '../src/core/alerts/format';
+import type { PeopleData } from '../src/core/insiders';
 import { errorPage, informePage } from '../src/core/report-page';
 import { evaluate } from '../src/core/valuation/evaluate';
 import worker, { type Env } from '../src/index';
@@ -42,13 +43,13 @@ const company = (scale = 1): CompanySpec => ({
   },
 });
 
-function informe(opts: { name?: string; price?: number; noPrice?: boolean; inList?: boolean; scale?: number; facts?: CompanySpec } = {}): Informe {
+function informe(opts: { name?: string; price?: number; noPrice?: boolean; inList?: boolean; scale?: number; facts?: CompanySpec; people?: PeopleData } = {}): Informe {
   const e = entry({ ticker: 'MSFT', name: opts.name ?? 'Microsoft Corporation' });
   const facts = asFacts(makeFacts(opts.facts ?? company(opts.scale)));
   const evaluation = opts.noPrice
     ? undefined
     : evaluate({ entry: e, facts, prices: { closes: makeCloses(AS_OF, 120, (_d, i) => 100 + i, TODAY, opts.price ?? 150), splits: [] }, riskFree: 0.045, asOf: AS_OF }, CFG);
-  return buildInforme({ entry: e, inList: opts.inList ?? true, facts, ...(evaluation ? { evaluation } : {}), asOf: AS_OF, sources: { facts: 'sec', ...(evaluation ? { prices: 'yahoo', rate: 'treasury' } : {}) } }, CFG, REPORT_CONFIG);
+  return buildInforme({ entry: e, inList: opts.inList ?? true, facts, ...(evaluation ? { evaluation } : {}), asOf: AS_OF, sources: { facts: 'sec', ...(evaluation ? { prices: 'yahoo', rate: 'treasury' } : {}) }, ...(opts.people ? { people: opts.people } : {}) }, CFG, REPORT_CONFIG);
 }
 
 describe('página del informe (núcleo)', () => {
@@ -159,6 +160,88 @@ describe('página del informe (núcleo)', () => {
     const ms = (performance.now() - t0) / n;
     // límite del plan gratuito de Workers: 10 ms por pedido (medido en Node, no en Cloudflare)
     expect(ms).toBeLessThan(5);
+  });
+});
+
+const PEOPLE: PeopleData = {
+  insiders: {
+    ok: true,
+    value: [
+      {
+        accession: 'a1',
+        filed: '2026-10-15',
+        ownerCik: '7',
+        ownerName: 'Pérez <Juan>',
+        title: 'EVP & CFO',
+        plan10b5: true,
+        transactions: [{ date: '2026-10-13', code: 'S', shares: 10_000, price: 500, acquired: false, ownedAfter: 50_000, holding: 'D' }],
+      },
+      {
+        accession: 'a2',
+        filed: '2026-11-15',
+        ownerCik: '8',
+        ownerName: 'Gómez Ana',
+        title: 'Director',
+        plan10b5: false,
+        transactions: [{ date: '2026-11-13', code: 'P', shares: 100, price: 450, acquired: true, ownedAfter: 100, holding: 'D' }],
+      },
+    ],
+  },
+  reports: { ok: true, value: [{ filed: '2026-11-05', items: ['5.02'], url: 'https://www.sec.gov/x/8k.htm' }, { filed: '2026-10-28', items: ['2.02'], url: 'https://www.sec.gov/x/r.htm' }] },
+  profile: {
+    ok: true,
+    value: { generated: '2026-12-10', model: 'openai/gpt-oss-120b', text: '- **Ana** es CEO <script>alert(1)</script>\n\n- Antes, CFO.', sources: [{ title: 'Oficial & <b>', url: 'https://empresa.example/a?b=1&c=2' }] },
+  },
+};
+
+describe('equipo directivo en la página (§6.7)', () => {
+  it('trayectoria escapada (la IA no puede meter HTML), con aviso de IA y fuentes como enlaces', () => {
+    const html = informePage(informe({ people: PEOPLE }));
+    expect(html).toContain('<summary>Equipo directivo</summary>');
+    expect(html).toContain('<li><b>Ana</b> es CEO &lt;script&gt;alert(1)&lt;/script&gt;</li><li>Antes, CFO.</li>');
+    expect(html).not.toMatch(/<script|\son\w+=/i);
+    expect(html).toContain('Escrito por IA (openai/gpt-oss-120b, con búsqueda web) el 10/12/2026');
+    expect(html).toContain('<a href="https://empresa.example/a?b=1&amp;c=2" rel="noopener noreferrer nofollow">Oficial &amp; &lt;b&gt;</a>');
+  });
+
+  it('compras y ventas: totales, plan aparte, tabla por directivo y % de la empresa', () => {
+    const html = informePage(informe({ people: PEOPLE }));
+    expect(html).toContain('Compras y ventas en el mercado (formulario 4, del 16/12/2025 al 16/12/2026)');
+    expect(html).toContain('Compraron: 100 acciones (USD 45.000) en 1 operación(es).');
+    expect(html).toContain('Vendieron: nada.');
+    expect(html).toContain('Vendieron con un plan programado (10b5-1): 10.000 acciones (USD 5,00 M) en 1 operación(es).');
+    expect(html).toContain('<th scope="row">Pérez &lt;Juan&gt;</th><td class="l">EVP &amp; CFO</td><td>—</td><td>—</td><td>USD 5,00 M</td><td>50.000</td>');
+    // empresa de prueba: 10 acciones en circulación por año ⇒ 50.100 / 10
+    expect(html).toMatch(/Entre todos tienen 50\.100 acciones = 501\.000,000 % de las acciones en circulación/);
+  });
+
+  it('8-K: solo los del ítem 5.02, con enlace; sin ninguno, lo dice', () => {
+    const html = informePage(informe({ people: PEOPLE }));
+    expect(html).toContain('<li>05/11/2026: <a href="https://www.sec.gov/x/8k.htm" rel="noopener noreferrer nofollow">documento de la SEC</a></li>');
+    expect(html).not.toContain('r.htm');
+    expect(informePage(informe({ people: { ...PEOPLE, reports: { ok: true, value: [] } } }))).toContain('Ninguno en el período.');
+  });
+
+  it('una parte que falla muestra su motivo y no tapa las otras', () => {
+    const html = informePage(informe({ people: { insiders: { ok: false, reason: '[sec] network: <x>' }, reports: PEOPLE.reports, profile: { ok: false, reason: 'sin clave de Groq (GROQ_API_KEY)' } } }));
+    expect(html).toContain('<p class="warn">No disponible: [sec] network: &lt;x&gt;.</p>');
+    expect(html).toContain('No disponible: sin clave de Groq (GROQ_API_KEY).');
+    expect(html).toContain('documento de la SEC');
+  });
+
+  it('sin la sección (informe sin equipo directivo): no aparece', () => {
+    expect(informePage(informe())).not.toContain('Equipo directivo');
+  });
+
+  it('pasa la validación del Worker; URLs raras o texto largo, no', () => {
+    const inf = informe({ people: PEOPLE });
+    expect(informeSchema.parse(JSON.parse(JSON.stringify(inf)))).toEqual(inf);
+    const bad = JSON.parse(JSON.stringify(inf));
+    bad.people.profile.value.sources[0].url = 'javascript:alert(1)';
+    expect(() => informeSchema.parse(bad)).toThrow();
+    const long = JSON.parse(JSON.stringify(inf));
+    long.people.profile.value.text = 'x'.repeat(4001);
+    expect(() => informeSchema.parse(long)).toThrow();
   });
 });
 

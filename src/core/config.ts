@@ -165,13 +165,29 @@ export const ALERTS_CONFIG: AlertsConfig = {
   buttonStateKeepHours: 48,
 };
 
-/** Parámetros del informe con tablas (spec §6.7). Solo presentación: no cambian ningún cálculo. */
+/** Parámetros del informe con tablas (spec §6.7). No cambian el valor intrínseco ni la categoría. */
 export interface ReportConfig {
   /** ejercicios anuales que muestran las tablas */
   years: number;
   /** para un ticker que no está en la lista: múltiplo principal y prima de riesgo (spec §6.7) */
   defaultPrimary: 'pe' | 'ev_ebitda';
   defaultRiskPremium: number;
+  /** equipo directivo (spec §6.7): período de los formularios 4 y de los 8-K, en días */
+  insiderWindowDays: number;
+  /** más formularios 4 que estos en el período: error explícito en la sección (no se recorta) */
+  insiderMaxFilings: number;
+  /** ítems del 8-K que son cambios en la dirección (5.02: altas, bajas y remuneración de directivos) */
+  leadershipItems: string[];
+  /** se reutiliza la trayectoria escrita por IA del informe anterior si tiene menos de estos días */
+  profileMaxAgeDays: number;
 }
 
-export const REPORT_CONFIG: ReportConfig = { years: 10, defaultPrimary: 'pe', defaultRiskPremium: 0.03 };
+export const REPORT_CONFIG: ReportConfig = {
+  years: 10,
+  defaultPrimary: 'pe',
+  defaultRiskPremium: 0.03,
+  insiderWindowDays: 365,
+  insiderMaxFilings: 500,
+  leadershipItems: ['5.02'],
+  profileMaxAgeDays: 90,
+};

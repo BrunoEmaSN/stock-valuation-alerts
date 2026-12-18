@@ -6,12 +6,13 @@
  * - `informes/<TICKER>.json`: el informe a pedido de cada acción (spec §6.7).
  * Todo se valida con zod al leer.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunState } from '../../core/alerts/decide';
+import type { LeadershipProfile } from '../../core/insiders';
 import type { Informe } from '../../core/report';
 import { decryptJson, encryptJson } from './crypto';
-import { fichasSchema, privateStateSchema, publicStateSchema, type Ficha, type Fichas } from './schemas';
+import { fichasSchema, privateStateSchema, profileSchema, publicStateSchema, type Ficha, type Fichas } from './schemas';
 
 export type { Ficha, Fichas };
 
@@ -67,4 +68,32 @@ export class FileStateStore {
     await writeFile(join(this.dir, 'private.enc'), `${await encryptJson(privateStateSchema.parse(state.private), this.key)}\n`);
     await writeFile(join(this.dir, 'fichas.json'), `${JSON.stringify(fichas, null, 2)}\n`);
   }
+}
+
+/**
+ * Trayectorias escritas por IA de los informes guardados en `dir` (`<TICKER>.json`), para reutilizarlas si son recientes
+ * (spec §6.7.3). Un informe viejo, roto o sin trayectoria simplemente no aporta (se vuelve a pedir a la IA).
+ */
+export async function readProfiles(dir: string): Promise<Record<string, LeadershipProfile>> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return {};
+  }
+  const out: Record<string, LeadershipProfile> = {};
+  for (const name of names) {
+    const m = /^([A-Z][A-Z0-9-]{0,9})\.json$/.exec(name);
+    if (!m?.[1]) continue;
+    try {
+      const raw = JSON.parse(await readFile(join(dir, name), 'utf8')) as { people?: { profile?: { ok?: boolean; value?: unknown } } };
+      const p = raw.people?.profile;
+      if (p?.ok !== true) continue;
+      const parsed = profileSchema.safeParse(p.value);
+      if (parsed.success) out[m[1]] = parsed.data;
+    } catch {
+      // archivo ilegible: sin trayectoria previa
+    }
+  }
+  return out;
 }
