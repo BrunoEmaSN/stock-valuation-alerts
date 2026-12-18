@@ -1,9 +1,12 @@
 import { getJson, getText } from './adapters/http';
+import { GithubWorkflow } from './adapters/github';
 import { TelegramNotifier } from './adapters/notify/telegram';
 import { decryptJson } from './adapters/state/crypto';
 import { fichasSchema, privateStateSchema } from './adapters/state/schemas';
 import { safeEqual, isAuthorized } from './app/auth';
 import { handleUpdate } from './app/button';
+import { handleCommand } from './app/command';
+import { informeCss, serveInforme } from './app/informe-page';
 import { expireButtons } from './app/expire';
 import { ALERTS_CONFIG } from './core/config';
 import { ProviderError } from './ports/errors';
@@ -20,6 +23,10 @@ export interface Env {
   STATE_KEY: string;
   /** URL base de la rama `estado` en raw.githubusercontent.com (variable pública en wrangler.toml) */
   STATE_BASE_URL: string;
+  /** "dueño/repo" de GitHub (variable pública en wrangler.toml): informes y workflow `informe` */
+  GITHUB_REPO: string;
+  /** token de grano fino con permiso SOLO de Actions en este repo, para lanzar el workflow `informe` (opcional) */
+  GITHUB_DISPATCH_TOKEN?: string;
   /** Bearer token de los endpoints de diagnóstico */
   PROBE_TOKEN: string;
   /** base D1 (binding en wrangler.toml; sin uso por ahora) */
@@ -33,8 +40,9 @@ const loadFichas = async (env: Env) => {
 };
 
 /**
- * Worker: no evalúa nada (eso lo hace GitHub Actions). Atiende el botón "Ver detalle" (webhook de Telegram) y, con un
- * cron, quita los botones vencidos (spec §6.6). `/health` (con Bearer) confirma que está vivo.
+ * Worker: no evalúa nada (eso lo hace GitHub Actions). Atiende el webhook de Telegram (botón "Ver detalle", spec §6.6, y
+ * comando `/informe`, §6.7), sirve la página del informe (`/informe`, datos públicos) y, con un cron, quita los botones
+ * vencidos. `/health` (con Bearer) confirma que está vivo.
  */
 export default {
   async fetch(request, env): Promise<Response> {
@@ -43,6 +51,8 @@ export default {
       if (!(await isAuthorized(request, env.PROBE_TOKEN))) return new Response('Unauthorized', { status: 401 });
       return Response.json({ ok: true });
     }
+    if (url.pathname === '/informe' && request.method === 'GET') return serveInforme(url, { repo: env.GITHUB_REPO });
+    if (url.pathname === '/informe.css' && request.method === 'GET') return informeCss();
     if (url.pathname === '/telegram' && request.method === 'POST') {
       const secret = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
       if (!env.TELEGRAM_WEBHOOK_SECRET || !(await safeEqual(secret, env.TELEGRAM_WEBHOOK_SECRET))) return new Response('Unauthorized', { status: 401 });
@@ -53,17 +63,27 @@ export default {
         return new Response('ok');
       }
       try {
-        await handleUpdate(update, {
+        const notifier = new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID);
+        const button = await handleUpdate(update, {
           now: Date.now(),
           chatId: env.TELEGRAM_CHAT_ID,
           ...(env.TELEGRAM_ALLOWED_USER_ID ? { allowedUserId: env.TELEGRAM_ALLOWED_USER_ID } : {}),
           ttlHours: ALERTS_CONFIG.buttonTtlHours,
-          notifier: new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID),
+          notifier,
           loadFichas: () => loadFichas(env),
         });
+        if (button === 'ignored' && env.GITHUB_DISPATCH_TOKEN) {
+          await handleCommand(update, {
+            chatId: env.TELEGRAM_CHAT_ID,
+            ...(env.TELEGRAM_ALLOWED_USER_ID ? { allowedUserId: env.TELEGRAM_ALLOWED_USER_ID } : {}),
+            stateKey: env.STATE_KEY,
+            notifier,
+            workflow: new GithubWorkflow({ repo: env.GITHUB_REPO, token: env.GITHUB_DISPATCH_TOKEN }),
+          });
+        }
       } catch (e) {
         // Siempre 200: si no, Telegram reintenta y podría mandar el detalle dos veces.
-        console.error(`botón: ${e instanceof Error ? e.message : 'error'}`);
+        console.error(`telegram: ${e instanceof Error ? e.message : 'error'}`);
       }
       return new Response('ok');
     }

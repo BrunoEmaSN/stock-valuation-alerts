@@ -1,5 +1,6 @@
 /**
- * Registra el webhook del botón "Ver detalle" en Telegram (spec §6.6): solo `callback_query`, con `secret_token`.
+ * Registra el webhook de Telegram (spec §6.6 y §6.7): botones (`callback_query`) y comandos (`message`, para /informe),
+ * con `secret_token`.
  * Uso: WORKER_URL=https://stock-valuation-alerts.<cuenta>.workers.dev npm run set-webhook
  * Lee TELEGRAM_TOKEN y TELEGRAM_WEBHOOK_SECRET de .dev.vars (los mismos que los secretos del Worker). No imprime secretos.
  */
@@ -19,7 +20,7 @@ async function main(): Promise<void> {
   const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ url: `${base}/telegram`, secret_token: secret, allowed_updates: ['callback_query'], drop_pending_updates: true }),
+    body: JSON.stringify({ url: `${base}/telegram`, secret_token: secret, allowed_updates: ['callback_query', 'message'], drop_pending_updates: true }),
   });
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
   if (!res.ok || !body.ok) throw new Error(`setWebhook falló: HTTP ${res.status} ${body.description ?? ''}`);

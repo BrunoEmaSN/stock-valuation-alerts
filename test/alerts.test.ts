@@ -153,7 +153,7 @@ describe('decide', () => {
     expect(t).toContain('💼 <b>KO</b> · Empresa KO — <b>cara</b> (antes: normal)');
     expect(t).toContain('USD 62,10 · P/E 27,4 (mediana 25,1) · percentil 50 %');
     expect(t).toContain('cierre del 11/12/2026');
-    expect(t).toContain('Crecimiento implícito: 4,1 % anual');
+    expect(t).not.toContain('Crecimiento implícito');
     expect(t.endsWith(FOOTER)).toBe(true);
     expect(t).not.toContain('Sin cambios');
     expect(out.messages[0]?.silent).toBe(false);

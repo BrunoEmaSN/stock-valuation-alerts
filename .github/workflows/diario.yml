@@ -41,11 +41,19 @@ jobs:
           PORTFOLIO: ${{ secrets.PORTFOLIO }}
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
         run: npm run daily --silent
-      - name: Guardar el estado (un commit por corrida que cambió algo)
+      - name: Guardar el estado (un commit por corrida que cambió algo; reintenta si el informe subió algo)
         run: |
           cd .estado
           git add -A
           if git diff --cached --quiet; then echo "Sin cambios en el estado."; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "estado $(date -u +%F)"
-          git push -q origin estado
+          # identidad para el commit y para el rebase del reintento
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "estado $(date -u +%F)"
+          # el workflow `informe` también sube a `estado` (otros archivos): si subió algo en el medio, rebase y reintento
+          for i in 1 2 3; do
+            git push -q origin estado && exit 0
+            git pull -q --rebase origin estado
+          done
+          echo "No se pudo subir la rama estado después de 3 intentos." >&2
+          exit 1

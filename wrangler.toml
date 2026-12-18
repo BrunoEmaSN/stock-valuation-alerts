@@ -13,6 +13,8 @@ crons = ["0 16-18 * * *"]
 # Rama `estado` del repo (público): de acá el Worker lee fichas.json y private.enc. No es un secreto.
 [vars]
 STATE_BASE_URL = "https://raw.githubusercontent.com/BrunoEmaSN/stock-valuation-alerts/estado"
+# Repo de GitHub: informes a pedido (raw de la rama `estado`) y workflow `informe` que lanza el comando /informe.
+GITHUB_REPO = "BrunoEmaSN/stock-valuation-alerts"
 
 # Estado persistente. La base ya existe en Cloudflare y conserva el nombre del proyecto anterior (D1 no se puede
 # renombrar); puede tener tablas viejas (signals, meta, valuation_*). Las migraciones nuevas van en migrations/ y se aplican con:

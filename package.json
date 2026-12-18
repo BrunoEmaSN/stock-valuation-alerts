@@ -11,7 +11,8 @@
     "report": "tsx --env-file-if-exists=.dev.vars tools/report.ts",
     "daily": "tsx tools/daily.ts",
     "state-key": "tsx tools/state-key.ts",
-    "set-webhook": "tsx --env-file-if-exists=.dev.vars tools/set-webhook.ts"
+    "set-webhook": "tsx --env-file-if-exists=.dev.vars tools/set-webhook.ts",
+    "informe": "tsx --env-file-if-exists=.dev.vars tools/informe.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

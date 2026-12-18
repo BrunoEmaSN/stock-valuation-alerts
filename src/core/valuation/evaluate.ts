@@ -5,6 +5,8 @@
 import { VALUATION_CONFIG_PREFIX, configVersion, type ValuationConfig } from '../config';
 import { daysBetween, monthEndsBefore } from '../dates';
 import { TAGS, lastTwoAnnual, latestInstant, ttm, type FactsByTag } from './facts';
+import { intrinsicValue, type IntrinsicResult } from './intrinsic';
+import { median } from './stats';
 import { closeAtOrBefore, pointAt, type ExclusionReason, type Point, type PriceSeries, type WatchEntry } from './point';
 
 export type Category = 'barata' | 'normal' | 'cara';
@@ -50,6 +52,11 @@ export interface Evaluation {
   today?: Pick<Point, 'priceDate' | 'price' | 'marketCap' | 'ev' | 'pe' | 'evEbitda' | 'fcfYield' | 'pb'> & { basis: 'ttm' | 'annual'; periodEnd: string };
   /** crecimiento perpetuo implícito (null si el flujo libre es <= 0 o no hay tasa) */
   impliedGrowth: number | null;
+  /**
+   * Valor intrínseco y margen de seguridad (spec §3.4): solo contexto, no cambia `verdict`. Ausente si no hubo precio o
+   * cifras de hoy (y en fichas anteriores a la v0.15 de la spec).
+   */
+  intrinsic?: IntrinsicResult;
   flags: DataFlag[];
 }
 
@@ -70,12 +77,7 @@ export function percentileOf(values: readonly number[], x: number): number {
   return values.filter((v) => v <= x).length / values.length;
 }
 
-export function median(values: readonly number[]): number {
-  if (values.length === 0) throw new Error('mediana de una lista vacía');
-  const s = [...values].sort((a, b) => a - b);
-  const n = s.length;
-  return n % 2 ? (s[(n - 1) / 2] as number) : ((s[n / 2 - 1] as number) + (s[n / 2] as number)) / 2;
-}
+export { median };
 
 /**
  * Categoría por percentil. Histéresis: para SALIR de "barata" o "cara" el percentil tiene que cruzar el umbral más la
@@ -184,7 +186,12 @@ export function evaluate(input: EvaluateInput, cfg: ValuationConfig): Evaluation
     basis: pt.ref.basis,
     periodEnd: pt.ref.end,
   };
-  const common = { today, flags: dataFlags(r.point, asOf, cfg), impliedGrowth: impliedGrowth(r.point.fcfYield, riskFree, entry.riskPremium) };
+  const common = {
+    today,
+    flags: dataFlags(r.point, asOf, cfg),
+    impliedGrowth: impliedGrowth(r.point.fcfYield, riskFree, entry.riskPremium),
+    intrinsic: intrinsicValue({ known: pt.known, price: pt.price, marketCap: pt.marketCap, riskFree, riskPremium: entry.riskPremium }, cfg),
+  };
 
   if (!primary.ok) return noData({ kind: 'current_not_computable', cause: primary.reason }, common);
   const excludedN = summary.window - summary.valid;

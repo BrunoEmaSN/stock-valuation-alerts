@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.11 (2026-12-17), implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.20 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -77,8 +77,10 @@ cifras de ese ejercicio" usaba cifras que ese día todavía no se habían public
 Con ~120 meses los percentiles son finos y cada punto se construye igual que el de hoy.
 
 ### 3.2 Contexto que se muestra pero no decide
-- **Crecimiento implícito** (modelo de Gordon): crecimiento anual perpetuo que el precio da por hecho, con
+- **[2026-12-18: fuera de los mensajes]** **Crecimiento implícito** (modelo de Gordon): crecimiento anual perpetuo que el precio da por hecho, con
   r = bono de EE.UU. a 10 años + una prima por empresa. Responde "¿qué tiene que pasar para que este precio tenga sentido?".
+  Se sigue calculando y guardando en la ficha, pero no se muestra: con el valor intrínseco (§3.4) es redundante y
+  agrega ruido. No interviene en el valor intrínseco.
 - Otros múltiplos: P/E, EV/EBITDA, rendimiento del flujo de caja libre y P/B.
 
 ### 3.3 Alternativas para después **[DECIDIDA 2026-12-17: fuera de la v1]**
@@ -87,15 +89,88 @@ Quedan anotadas; no entran en la primera versión (las cíclicas ya usan EV/EBIT
 - Usar la **mediana** histórica ± una banda en lugar de percentiles.
 - Ponderar más los años recientes.
 - Cíclicas: usar el promedio de varios años de ganancias (estilo CAPE) en lugar del último año.
+- **[PROPUESTA 2026-12-18] Indicios de texto con IA (Groq):** leer el texto de los informes (10-K, 20-F, 6-K) y devolver
+  indicios que se muestran sin decidir, como las alertas de §8: cargos o ingresos únicos, cambio del ratio de un ADR. **Nunca
+  como fuente de cifras**: un modelo de lenguaje puede inventar un número creíble, no tiene fecha de presentación (rompe
+  "sin mirar el futuro") y no es reproducible. Detrás de un puerto, secreto `GROQ_API_KEY`, límites del plan gratuito
+  verificados al implementar.
 
-### 3.4 Valor intrínseco y margen de seguridad **[PENDIENTE 2026-12-17: armar la spec]**
-Hoy el sistema hace valuación **relativa** (frente a su propia historia): no estima un valor intrínseco ni un margen de
-seguridad, y el horizonte de largo plazo solo aparece en el pie de los mensajes. Queda pendiente escribir una propuesta,
-para decidir antes de programar:
-- Valor intrínseco por flujo de caja descontado simple a 10 años (flujo libre de 12 meses, crecimiento conservador fijado
-  de antemano, tasa = bono a 10 años + prima de la empresa).
-- Margen de seguridad = (valor intrínseco − precio) / valor intrínseco, mostrado en cada acción completa.
-- Primero como contexto (sin decidir) durante la semana en sombra; después decidir si "barata" exige además un margen mínimo.
+### 3.4 Valor intrínseco y margen de seguridad **[DECIDIDA 2026-12-18: DCF en dos etapas con crecimiento por fundamentales; solo contexto]**
+La regla de §3.1 es **relativa** (frente a la propia historia). Esta sección agrega una estimación **absoluta**: cuánto
+valdría la empresa por el flujo de caja que puede generar, y cuánto margen hay entre ese valor y el precio. Es una
+**estimación**, no el valor "real": depende sobre todo del crecimiento supuesto, y por eso se muestra con su sensibilidad.
+Los números son hipótesis y viven en `src/core/config.ts` (editables; cada resultado guarda `configVersion`).
+
+1. **Rol: solo contexto.** No cambia la categoría ni dispara avisos. Se muestra en cada acción completa y en "Ver
+   detalle". Después de la semana en sombra (§11.5) se decide si "barata" exige además un margen mínimo.
+2. **Sin mirar el futuro:** todas las cifras son las presentadas estrictamente antes del día del precio (igual que §3.1),
+   con la misma base (últimos 12 meses con trimestrales; último anual en emisores extranjeros). Por ahora se calcula
+   **solo para hoy** (sin historia de márgenes).
+3. **Flujo de caja libre inicial (FCF₀)** = flujo operativo − **capex de mantenimiento** − pagos en acciones
+   (`ShareBasedCompensation`), de los últimos 12 meses.
+   - **Solo el capex de mantenimiento [DECIDIDA 2026-12-18]**, como en el método del curso de referencia: el capex de
+     expansión es una decisión de asignación de capital (se muestra en "¿dónde fue el flujo libre?"), no un costo de
+     mantener el negocio. La SEC no lo separa: **[DECIDIDA 2026-12-18]** capex de mantenimiento = amortizaciones de los 12
+     meses, con tope en el capex total; capex de expansión = capex total − mantenimiento. Las amortizaciones incluyen las
+     de intangibles de compras (no son capex), así que en empresas que compran mucho el mantenimiento sale más alto: error
+     conservador. Si la empresa no informa amortizaciones: se resta todo el capex y va una alerta. Así, la reinversión
+     del punto 4 (capex − amortizaciones + capital de trabajo) es justamente el capex de expansión más el capital de
+     trabajo: lo que no se resta del flujo es lo que hace crecer. Microsoft 2026: amortizaciones 34,3 de un capex de
+     115,9 → flujo libre ≈ 182,9 − 34,3 − 12,4 (acciones) = 136,2 mil millones (el curso: 137,5).
+   - Riesgo aceptado: el crecimiento (punto 4) sale de reinvertir, y esa reinversión ya no se resta del flujo. Es más
+     optimista que restar todo el capex (en Microsoft 2026, el flujo pasa de ~67 a ~137 mil millones). Lo compensa en
+     parte el margen de seguridad; se revisa en la semana en sombra.
+   - Los pagos en acciones se restan porque son un costo real (diluyen) que el flujo operativo suma de vuelta. Si la
+     empresa no los informa: se usa sin restarlos y con una alerta.
+4. **Crecimiento de los años 1 a 10 (g₁), por fundamentales:** una empresa crece reinvirtiendo, y crece más cuanto más
+   le rinde lo que reinvierte. Así no lo elige nadie a mano.
+   - Resultado operativo después de impuestos (NOPAT) = resultado operativo × (1 − tasa efectiva de impuestos de los 12 meses).
+   - Reinversión = capex − amortizaciones + variación del capital de trabajo. La variación del capital de trabajo sale
+     del estado de flujo de caja de la SEC (aumento de cuentas a cobrar + aumento de inventarios − aumento de cuentas a
+     pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta cobrar o pagar: la reinversión va sin capital de
+     trabajo y con una alerta. Inventarios es opcional (hay empresas sin inventario). En IFRS cobrar e inventarios vienen
+     como "disminución (aumento)": se les da vuelta el signo.
+   - Capital invertido = deuda + arrendamientos operativos (corrientes y no corrientes) + patrimonio − caja (mismas
+     recetas que el EV). **Arrendamientos [DECIDIDA 2026-12-18]**, como el curso; si la empresa no los informa, va sin ellos.
+   - Rentabilidad sobre el capital (ROIC) = NOPAT / capital invertido.
+   - **Mediana de 5 años [DECIDIDA 2026-12-18]:** la tasa de reinversión salta mucho de un año a otro (Microsoft:
+     35 %, 49 %, 72 % en 2024-2026). Se calcula (reinversión / NOPAT) × ROIC para cada uno de los **últimos 5 ejercicios
+     anuales presentados** y se toma la mediana; hacen falta al menos 3 válidos (si no, sin valor). Decidido después de
+     mirar los datos de Microsoft (con un solo año daba 21 %; con la mediana, ~15 %, cerca del 12-18 % del curso).
+   - **g₁ = esa mediana, acotada a [0 %, 30 %]**. Si se acota, alerta ("crecimiento recortado al tope/piso").
+   - Supuesto que hay que tener presente: que la rentabilidad de hoy se mantiene 10 años (optimista en un negocio en
+     declive, pesimista en uno que recién arranca). Con el tope de 30 %, el flujo puede multiplicarse por ~13,8 en 10 años.
+5. **Crecimiento perpetuo desde el año 11 (g_T): 2,5 % fijo.** Exige r > g_T; si no, sin valor (motivo).
+6. **Tasa de descuento r** = bono de EE.UU. a 10 años + prima de la empresa (la `riskPremium` de la lista, la misma del
+   crecimiento implícito de §3.2).
+7. **Valor del patrimonio** = Σ (t = 1..10) FCF₀·(1+g₁)ᵗ / (1+r)ᵗ + [FCF₁₀·(1+g_T) / (r − g_T)] / (1+r)¹⁰.
+   El flujo ya descuenta los intereses (es el flujo para el accionista), así que se compara directo con la
+   capitalización, sin sumar deuda ni caja.
+   - **Valor intrínseco por unidad** = valor del patrimonio / unidades (las mismas unidades de la capitalización, §3.1.2).
+   - **Margen de seguridad** = (valor − precio) / valor. Negativo = el precio está por encima del valor estimado.
+8. **Sensibilidad:** junto al valor se muestra el que resulta con g₁ − 3 puntos (con piso de 0 %). La diferencia de 3
+   puntos es un parámetro editable en `config.ts`, para ajustarla en la semana en sombra.
+9. **Sin valor**, con el motivo, si: FCF₀ ≤ 0; falta el resultado operativo, el capex, la deuda, la caja o el patrimonio;
+   el capital invertido o el NOPAT son ≤ 0; no hay tasa del bono; o r ≤ g_T.
+10. **Formato** (acción completa y "Ver detalle"), por ejemplo:
+    `Valor intrínseco: USD 123,00 (margen +18 %) · con 3 pts menos de crecimiento: USD 98,00`
+    `Crecimiento 10 años: 14,6 % (mediana de 5 años; reinversión 35 %, ROIC 34 %) · tasa 8,0 %`
+    - La reinversión y el ROIC son medianas para mostrar: el crecimiento es la mediana de los productos, así que no
+      tiene por qué coincidir con el producto de esas dos.
+    - Sin el texto de sensibilidad si el crecimiento ya está en el piso; "recortado desde X %" si se acotó.
+    - En el grupo "Sin cambios", la línea compacta suma el margen. Sin valor: `Valor intrínseco: sin valor (motivo)`.
+    - **Para no meter ruido**, las demás alertas del cálculo (pagos en acciones, amortizaciones o capital de trabajo
+      sin informar, impuestos al 21 %) no van en Telegram: se guardan en la ficha y se muestran en el informe (§6.7).
+11. **Datos (Microsoft verificado 2026-12-18):** ventas, EBIT e impuestos de la SEC coinciden con el curso. Se agregan los conceptos de pagos en acciones, capital de trabajo, arrendamientos operativos y tasa de impuestos a las
+    equivalencias de §4. Microsoft no informa las amortizaciones con los nombres actuales (usa `Depreciation`): se suma
+    como alternativa (hoy su EBITDA da vacío, sin efecto porque su múltiplo es P/E).
+12. **[DECIDIDA 2026-12-18]** Tasa de impuestos fuera de [0 %, 45 %] (ya es alerta de §8): se usa 21 % (tasa federal
+    de EE.UU.) como parámetro, para que un cargo único no deforme el NOPAT.
+
+13. **[DECIDIDA 2026-12-18] Informe con tablas, solo a pedido** (no diario): ver §6.7. En Telegram queda una línea por
+    acción (precio, valor, margen y sensibilidad); las tablas de 10 años van en el informe.
+
+**Fuera de esta sección:** ningún dato sale de una IA. Ver §3.3 (uso de Groq para indicios de texto).
 
 ## 4. Datos
 
@@ -273,7 +348,7 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    Dentro de cada grupo: primero la cartera (💼), después por percentil más extremo (más lejos de 50 %). Las acciones
    16-20 van al final de su grupo, solo con la categoría. "Revisar" no es "vender" ni "comprar": es abrir el informe.
    Cada acción "completa" muestra categoría, precio, múltiplo principal frente a la mediana histórica y el percentil,
-   crecimiento implícito y alertas de calidad de datos.
+   valor intrínseco con margen (§3.4) y alertas de calidad de datos.
    Pie fijo: "Tablero, no señal de compra". Se dice "barata frente a su historia", no "para invertir": que una acción
    esté barata no la convierte en buena compra (ver los casos de YPF y de las cíclicas).
 5. **Corrida a mano:** botón "Run workflow" de GitHub (también desde la app). Siempre manda el resumen completo.
@@ -305,6 +380,66 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      - El Worker valida con zod lo que lee de GitHub: el bundle pasó de ~1 KiB a ~790 KiB (126 KiB comprimido), casi
        todo zod. **Sin verificar** que entre en los 10 ms de CPU del plan gratuito: medir en la semana en sombra; si no
        entra, pasar esos esquemas a `zod/mini`.
+
+7. **[DECIDIDA 2026-12-18] Informe con tablas, solo a pedido (§3.4.13).** Nada se genera a diario: una plantilla fija
+   y los datos se calculan solo cuando se piden.
+   - **Plantilla:** una sola página HTML en el repo, servida por el Worker en `/informe` (texto fijo, sin cálculo: no
+     pesa en los 10 ms de CPU). Cambia solo cuando cambia el código. Al abrirse lee los datos del informe y arma las tablas.
+   - **Pedido:** comando `/informe MSFT` en Telegram → el Worker (mismo control de chat y `secret_token` que el botón)
+     lanza el workflow `informe` con la API de GitHub (secreto nuevo en el Worker: un token de grano fino con permiso solo
+     de Actions en este repo) → el workflow baja la SEC y el precio, calcula y guarda `informes/<TICKER>.json` en la rama
+     `estado` → manda por Telegram el enlace. Demora estimada: 1-2 minutos. Respaldo: "Run workflow" en GitHub con el ticker.
+   - **Privacidad:** los pedidos son públicos (registros de Actions y commits). Para no delatar qué acción interesa
+     (puede ser de la cartera): el ticker viaja cifrado con `STATE_KEY` y cada pedido regenera los informes de **toda**
+     la lista.
+     - **Implementado (2026-12-18):** workflow `.github/workflows/informe.yml` (parámetro `pedido`: vacío = toda la
+       lista; `v1:…` = cifrado desde el Worker; un ticker a la vista = corrida a mano, queda en los registros) y
+       `npm run informe -- --ci`. El ticker se rellena hasta 10 caracteres antes de cifrar (el largo del texto cifrado
+       no delata el del ticker) y el IV aleatorio hace que dos pedidos iguales no se puedan relacionar. El registro solo
+       muestra conteos. Un ticker de fuera de la lista deja su `informes/<TICKER>.json` en la rama pública: se sabe que
+       alguien lo pidió, pero no puede ser de la cartera (que está dentro de la lista).
+     - Sin precio (fuentes caídas), el informe sale igual con las tablas, sin evaluación ni valor intrínseco.
+     - El diario y el informe suben a `estado` archivos distintos: si uno subió en el medio, el otro hace rebase y
+       reintenta (3 veces). Probado en local con clones superficiales como los de Actions.
+     - Local: `npm run informe -- MSFT` muestra las tablas en la terminal y guarda `.informes/MSFT.json` (solo el pedido).
+   - **Página y comando (implementado 2026-12-18):**
+     - El Worker **arma la página del lado del servidor** (`src/core/report-page.ts`, TypeScript testeado) en vez de
+       mandar JavaScript al navegador: sin una línea de script, todo escapado, CSP `default-src 'none'; style-src 'self'`.
+       Lee `informes/<TICKER>.json` del commit que trae el enlace (`?t=MSFT&v=<commit>`): el raw de GitHub tiene ~5 min
+       de caché y con el commit nunca se ve una versión vieja. Valida con zod.
+     - `/informe TICKER` (también `/informe@bot` y clases con punto): mismo control de chat y usuario que el botón; el
+       Worker cifra el ticker y lanza el workflow con la API de GitHub (`GITHUB_DISPATCH_TOKEN`, permiso solo de
+       Actions). Otro comando = ayuda. Sin token, el comando no hace nada.
+     - El workflow contesta por Telegram después de subir la rama: enlace al commit, "la SEC no conoce el ticker" o "no
+       pude bajar los balances"; si la corrida falla, un aviso genérico. Necesita la variable de GitHub `WORKER_URL`.
+     - El webhook de Telegram ahora recibe también `message` (hay que volver a correr `npm run set-webhook`).
+     - CPU (medido en Node, no en Cloudflare): validar + armar ~0,6 ms por página ya en caliente; la primera vez en un
+       isolate nuevo, ~20 ms (zod y `Intl` se inicializan). **Sin verificar** cómo lo cuenta Cloudflare contra los 10 ms:
+       medir con los registros del Worker. Plan B: que el workflow guarde también el HTML ya armado y el Worker solo lo
+       sirva (sin CPU).
+     - Montos en miles de millones, millones o dólares según el tamaño de la empresa.
+   - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
+     años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
+     el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
+     expansión, capital de trabajo), "¿dónde fue el flujo libre?" (capex de expansión, adquisiciones, recompras, deuda
+     neta, dividendos, en % del flujo libre) y el DCF (10 años proyectados, valor terminal, descuento). Cada informe
+     muestra su fecha.
+   - **Cómo se arman las tablas [2026-12-18, implementado en `src/core/valuation/tables.ts`]:** últimos 10 ejercicios
+     anuales presentados (las variaciones del primero usan uno más, que no se muestra; solo contra el ejercicio
+     inmediatamente anterior). Mismas cuentas que el valor intrínseco (flujo libre, capex de mantenimiento, ROIC,
+     reinversión), así que nunca se contradicen. Un dato que la SEC no trae se muestra "—", nunca 0.
+     - Beneficio por acción = ganancia neta / acciones diluidas (calculado: la SEC lo da en USD/acción, que no se lee).
+     - Deuda neta amortizada = deuda del año anterior − deuda del año (balance), para no sumar dos veces los conceptos
+       de emisión y pago, que cada empresa informa distinto.
+     - El total de "¿dónde fue?" suma lo que hay. Microsoft informa las adquisiciones con un concepto propio (no
+       estándar): quedan en "—" y su total sale bajo.
+     - Las medianas de la tabla son de 10 años; el crecimiento del valor intrínseco usa 5 (el informe lo aclara).
+     - Verificado con Microsoft contra el curso: ventas, EBIT, impuestos, recompras, dividendos y flujo libre 2026
+       (136,2 frente a 137,5) coinciden; el EBITDA sale algo más bajo (Microsoft solo informa `Depreciation` en el
+       estándar) y el ROIC de 2018-2021 más alto (otra definición del capital invertido).
+   - **Cualquier ticker de la SEC [DECIDIDA 2026-12-18]**, no solo los de la lista (sirve para explorar antes de
+     agregar). El CIK sale del listado público de la SEC (`company_tickers.json`); para uno de fuera de la lista se usan
+     los valores por defecto (P/E, 1 acción por unidad, prima por defecto) y el informe lo dice.
 
 ## 7. Configuración
 
@@ -375,6 +510,15 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.20 · §6.7 completa: página del informe armada en el Worker (sin JavaScript, CSP estricta, enlace fijado al commit), comando `/informe` que lanza el workflow con el ticker cifrado, aviso con el enlace al terminar. CPU en frío sin verificar en Cloudflare.
+- 2026-12-18 · v0.19 · §6.7: workflow `informe` y `npm run informe` (pedido cifrado con relleno, toda la lista por pedido, ticker de fuera de la lista por el listado de la SEC); el diario reintenta la subida a `estado` con rebase.
+- 2026-12-18 · v0.18 · §6.7: tablas de 10 ejercicios implementadas en el núcleo (resultados, ROIC, flujo libre, asignación) y DCF año por año; verificadas con Microsoft contra el curso.
+- 2026-12-18 · v0.17 · El crecimiento implícito sale de los mensajes (redundante con el valor intrínseco; se sigue guardando en la ficha). Decisión de Bruno.
+- 2026-12-18 · v0.16 · §3.4 integrada a la evaluación (campo `intrinsic`, no cambia la categoría), a las fichas (validadas con zod) y a los mensajes (dos líneas por acción completa; margen en la línea compacta; alertas del cálculo solo en el informe).
+- 2026-12-18 · v0.15 · Núcleo de §3.4 implementado (`src/core/valuation/intrinsic.ts`, sin integrar todavía a la evaluación ni a los mensajes). Precisión: inventarios opcionales en el capital de trabajo (empresas sin inventario); signos de IFRS. Primera mirada con datos reales (parámetros sin tocar): Apple da crecimiento 0 % (casi no reinvierte: devuelve el flujo con recompras), Microsoft ~14,6 %, NVIDIA ~15,3 %.
+- 2026-12-18 · v0.14 · §3.4 cerrada: capex de mantenimiento = amortizaciones (tope: capex total), impuestos fuera de rango → 21 %. §6.7 decidida: informe a pedido para cualquier ticker de la SEC. Decisión de Bruno.
+- 2026-12-18 · v0.13 · §3.4: flujo libre con solo el capex de mantenimiento (como el curso de referencia; estimado = amortizaciones, a confirmar), crecimiento = mediana de 5 ejercicios de reinversión × ROIC, arrendamientos en el capital invertido. Verificado con Microsoft que ventas, EBIT e impuestos de la SEC coinciden con el curso. Propuesta §6.7: informe con tablas solo a pedido (plantilla fija servida por el Worker, workflow lanzado desde Telegram). Decisión de Bruno.
+- 2026-12-18 · v0.12 · §3.4 decidida: valor intrínseco por DCF en dos etapas (10 años a g₁ + perpetuidad a 2,5 %), flujo libre de 12 meses menos pagos en acciones, g₁ por fundamentales (reinversión con capital de trabajo × ROIC) acotado a [0 %, 30 %], sensibilidad con g₁ − 3 puntos (editable); solo contexto hasta después de la semana en sombra. A confirmar: tasa de impuestos fuera de rango. §3.3: propuesta de indicios de texto con Groq, nunca como fuente de cifras. Decisión de Bruno.
 - 2026-12-18 · Las fichas guardan de qué fuente salieron los balances, el precio y la tasa (§4.1 ya lo pedía y no se cumplía); el registro de Actions cuenta los precios por fuente, sin nombrar acciones. Los secretos se leen sin espacios ni saltos de línea en los bordes (un `TELEGRAM_TOKEN` mal pegado hizo fallar la primera corrida con HTTP 404). Decisión de Bruno.
 - 2026-12-17 · release v1.0.0 · Implementado todo el plan (§11.1-11.4) salvo la semana en sombra (§11.5) y el pendiente §3.4. Decisión de Bruno.
 - 2026-12-17 · v0.11 · Worker del botón implementado (webhook con secret_token y chat, vencimiento con la fecha de envío de Telegram, cron que lee `private.enc`). Verificado en la documentación: sin límite para editar botones propios. A confirmar: filtro opcional por usuario. Sin verificar: CPU del Worker con zod.
