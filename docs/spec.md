@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.6 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.7 (2026-12-18).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -82,11 +82,12 @@ de qué fuente salió. Si ninguna responde, esa acción queda en "sin datos" ese
 
 | Dato | Orden de fuentes | Probado (2026-12-17): máquina del usuario / GitHub Actions |
 |---|---|---|
-| Balances (ganancia, EBITDA, flujo de caja, deuda, caja, acciones), con su fecha de presentación (`filed`) | 1. SEC EDGAR `companyfacts` (oficial). Sin alternativa gratuita equivalente: si falla, "sin datos" y se reintenta al día siguiente | Sí (prototipo) |
+| Balances (ganancia, EBITDA, flujo de caja, deuda, caja, acciones), con su fecha de presentación (`filed`) | 1. SEC EDGAR `companyfacts` (oficial). Sin alternativa gratuita equivalente: si falla, "sin datos" y se reintenta al día siguiente | Sí / sí |
 | Precio de hoy e historia mensual de 10 años | 1. Yahoo (API de gráficos, no oficial, sin clave) · 2. Alpha Vantage `TIME_SERIES_MONTHLY_ADJUSTED` (clave gratuita; ~25 pedidos/día según terceros: alcanza para 15 acciones con 1 pedido cada una) · 3. Tiingo (clave gratuita; ~1.000 pedidos/día según terceros) | Yahoo: sí / sí, **pero solo con un User-Agent de navegador** (con el de curl, 429). Alpha Vantage: sí / sí, con la clave `demo` (solo IBM); con clave propia, sin probar. Tiingo: sin probar (pide clave) |
-| Bono de EE.UU. a 10 años | 1. Tesoro de EE.UU. (CSV oficial de tasas diarias, columna "10 Yr") · 2. FRED `DGS10` (CSV sin clave) · 3. Yahoo `^TNX` | Tesoro: sí / sí. FRED: sí (al reintentar) / **no** (error HTTP/2 y, con HTTP/1.1, sin respuesta en 30 s). Yahoo `^TNX`: sí / sí |
+| Bono de EE.UU. a 10 años | 1. Tesoro de EE.UU. (CSV oficial de tasas diarias, columna "10 Yr") · 2. Yahoo `^TNX` | Tesoro: sí / sí. Yahoo `^TNX`: sí / sí |
 
-Descartadas: **Stooq** (desde 2026 pide clave por captcha y bloquea pedidos automáticos: verificado, devuelve una página
+Descartadas: **FRED** `DGS10` (no responde desde GitHub: error HTTP/2 y, con HTTP/1.1, sin respuesta en 30 s; probado
+dos veces el 2026-12-17/18); **Stooq** (desde 2026 pide clave por captcha y bloquea pedidos automáticos: verificado, devuelve una página
 de verificación); **Finnhub** (sin historia de precios en el plan gratuito, según terceros).
 
 Reglas de precio:
@@ -284,12 +285,13 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 
 | # | Qué se prueba | Cómo | Si falla (respaldo) |
 |---|---|---|---|
-| 1 | Que Yahoo, Alpha Vantage, Tesoro, FRED y la SEC respondan desde las máquinas de GitHub. **Resultado 2026-12-17** (rama `prueba-fuentes`): Yahoo, Tesoro y Alpha Vantage sí; FRED no; SEC pendiente del secreto | Workflow de prueba en una rama aparte, a mano: solo imprime código HTTP y tamaño por fuente (nada de cifras, email ni cartera). La SEC usa el secreto `SEC_USER_AGENT` | Precios: la siguiente fuente de §4.1. SEC: no tiene sustituto (el Worker no puede: 10 ms de CPU); si bloquea a GitHub, se corre `report` desde la máquina del usuario y se replantea §5 |
+| 1 | Que Yahoo, Alpha Vantage, Tesoro, FRED y la SEC respondan desde las máquinas de GitHub. **Resultado 2026-12-17** (rama `prueba-fuentes`): Yahoo (con User-Agent de navegador), Tesoro, Alpha Vantage y **SEC** (`companyfacts` de KO, ~350 KB comprimido) sí; FRED no | Workflow de prueba en una rama aparte, a mano: solo imprime código HTTP y tamaño por fuente (nada de cifras, email ni cartera). La SEC usa el secreto `SEC_USER_AGENT` | Precios: la siguiente fuente de §4.1. SEC: no tiene sustituto (el Worker no puede: 10 ms de CPU); si bloquea a GitHub, se corre `report` desde la máquina del usuario y se replantea §5 |
 | 2 | Que el commit diario en la rama `estado` evite la desactivación a los 60 días | No se puede probar rápido (son 60 días). Se observa: GitHub manda un email de aviso antes de desactivar | **Respaldo con el Worker** (ya existe en el esqueleto): un cron de Cloudflare diario llama a la API de GitHub para reactivar el workflow (si estuviera desactivado) y dispararlo. Necesita un token de GitHub de permisos mínimos (solo Actions de este repo) guardado como secreto de Cloudflare. Se arma solo si el aviso llega o si el testigo mensual falla |
 | 3 | Que el aviso salga en hora | Mirar la hora de llegada durante la semana en sombra (§11.5) | Si GitHub atrasa seguido más allá de las 9: el mismo cron del Worker (punto 2) dispara el workflow en hora, en lugar del cron de GitHub |
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.7 · Resultado de la prueba desde GitHub (§12): SEC, Yahoo, Tesoro y Alpha Vantage responden; FRED no, y se saca de las fuentes de la tasa (queda Tesoro → Yahoo `^TNX`). Decisión de Bruno.
 - 2026-12-17 · v0.6 · Los botones "Ver detalle" desaparecen a las 5 h del envío: cron del Worker que los quita + control al tocar como respaldo. Decisión de Bruno.
 - 2026-12-17 · v0.5 · Lista de 3 a 15 completas + 16 a 20 solo con categoría y botón "Ver detalle" (atendido por el Worker); más de 20, error. Aviso aparte y silencioso cuando una acción que no tenés sale de barata. Mensaje ordenado por urgencia (Revisar hoy / Para mirar / Sin cambios). Datos viejos: se mantiene medir desde el fin del período. §12 aprobada. Decisión de Bruno.
 - 2026-12-17 · v0.4 · §4 decidida: varias fuentes por dato, en orden (precios: Yahoo → Alpha Vantage → Tiingo; tasa: Tesoro → FRED → Yahoo), probadas desde la máquina del usuario; Stooq descartado; nunca precios ajustados por dividendos. §9.1: la categoría de Coca-Cola deja de ser objetivo. Nueva §12: pruebas en GitHub y plan de respaldo (propuesta). Historial ordenado. Decisión de Bruno.
