@@ -3,7 +3,10 @@ import { VALUATION_CONFIG as CFG, type ValuationConfig } from '../src/core/confi
 import { addDays } from '../src/core/dates';
 import { knownBefore, type Fact } from '../src/core/valuation/facts';
 import { dcfValue, intrinsicValue, type IntrinsicInput, type IntrinsicResult, type IntrinsicValue } from '../src/core/valuation/intrinsic';
-import { asFacts, makeFacts, type CompanySpec } from './valuation.fixtures';
+import { evaluationSchema } from '../src/adapters/state/schemas';
+import { compactLine, detailText, fullBlock, intrinsicLines } from '../src/core/alerts/format';
+import { evaluate, type EvaluateInput } from '../src/core/valuation/evaluate';
+import { asFacts, entry, makeCloses, makeFacts, type CompanySpec } from './valuation.fixtures';
 
 const TODAY = '2026-12-15';
 const IC = CFG.intrinsic;
@@ -256,5 +259,89 @@ describe('valor intrínseco (§3.4)', () => {
     dirty['StockholdersEquity']!.push(garbage('StockholdersEquity', undefined, '2025-12-31', -1e9));
     const input = (f: Record<string, Fact[]>): IntrinsicInput => ({ known: knownBefore(asFacts(f), TODAY), price: 150, marketCap: 1500, riskFree: 0.045, riskPremium: 0.03 });
     expect(intrinsicValue(input(dirty), CFG)).toEqual(intrinsicValue(input(clean), CFG));
+  });
+});
+
+describe('valor intrínseco en la evaluación, el estado y los mensajes', () => {
+  const AS_OF = '2026-12-16';
+  const evalInput = (over: Partial<EvaluateInput> = {}): EvaluateInput => ({
+    entry: entry(),
+    facts: asFacts(makeFacts(base)),
+    prices: { closes: makeCloses(AS_OF, 120, (_d, i) => 100 + i, TODAY, 150), splits: [] },
+    riskFree: 0.045,
+    asOf: AS_OF,
+    ...over,
+  });
+
+  it('evaluate lo calcula con las cifras de hoy y el precio de hoy', () => {
+    const ev = evaluate(evalInput(), CFG);
+    expect(ev.intrinsic).toEqual(run());
+  });
+
+  it('usa la prima de riesgo de cada empresa', () => {
+    const ev = evaluate(evalInput({ entry: entry({ riskPremium: 0.05 }) }), CFG);
+    expect(ev.intrinsic?.ok && ev.intrinsic.value.discountRate).toBeCloseTo(0.095, 12);
+  });
+
+  it('es solo contexto: no cambia la categoría ni el percentil', () => {
+    const a = evaluate(evalInput(), CFG);
+    const b = evaluate(evalInput(), withIc({ growthCap: 0.01, terminalGrowth: 0, sensitivityDelta: 0.1 }));
+    expect(b.intrinsic).not.toEqual(a.intrinsic);
+    expect([b.verdict, b.percentile, b.current]).toEqual([a.verdict, a.percentile, a.current]);
+  });
+
+  it('cambiar un parámetro del valor intrínseco cambia la versión de la configuración', () => {
+    expect(evaluate(evalInput(), withIc({ sensitivityDelta: 0.02 })).configVersion).not.toBe(evaluate(evalInput(), CFG).configVersion);
+  });
+
+  it('ausente si no hay precio de hoy; con motivo si no se puede calcular', () => {
+    expect(evaluate(evalInput({ prices: { closes: [], splits: [] } }), CFG).intrinsic).toBeUndefined();
+    expect(evaluate(evalInput({ riskFree: null }), CFG).intrinsic).toMatchObject({ ok: false, reason: { kind: 'no_rate' } });
+  });
+
+  it('el estado lo guarda y lo valida (con valor, sin valor y fichas viejas sin él)', () => {
+    const withValue = evaluate(evalInput(), CFG);
+    const noValue = evaluate(evalInput({ facts: asFacts(makeFacts({ ...base, ocf: () => 10 })) }), CFG);
+    expect(noValue.intrinsic?.ok).toBe(false);
+    for (const ev of [withValue, noValue]) expect(evaluationSchema.parse(JSON.parse(JSON.stringify(ev)))).toEqual(ev);
+    const { intrinsic: _drop, ...old } = withValue;
+    expect(evaluationSchema.parse(JSON.parse(JSON.stringify(old)))).toEqual(old);
+    expect(() => evaluationSchema.parse({ ...withValue, intrinsic: { ok: true, value: { perUnit: 'mucho' } } })).toThrow();
+  });
+
+  it('mensaje: valor, margen, sensibilidad, crecimiento y tasa en dos líneas', () => {
+    const lines = intrinsicLines(run());
+    expect(lines).toHaveLength(2);
+    const v = ok(run());
+    expect(lines[0]).toMatch(/^Valor intrínseco: <b>USD [\d.]+,\d\d<\/b> \(margen [+−-]?\d+ %\) · con 3 pts menos de crecimiento: USD [\d.]+,\d\d$/);
+    expect(lines[0]).toContain(`margen ${v.margin > 0 ? '+' : ''}${Math.round(v.margin * 100)} %`);
+    expect(lines[1]).toBe('Crecimiento 10 años: 4,9 % (mediana de 5 años; reinversión 29 %, ROIC 17 %) · tasa 7,5 %');
+  });
+
+  it('mensaje: crecimiento recortado y sensibilidad omitida si ya está en el piso', () => {
+    const hi = intrinsicLines(run({ capex: () => 500 }));
+    expect(hi[1]).toContain('Crecimiento 10 años: 30,0 %, recortado desde 69,1 %');
+    const lo = intrinsicLines(run({ capex: () => 5 }));
+    expect(lo[0]).not.toContain('pts menos');
+    expect(lo[1]).toMatch(/^Crecimiento 10 años: 0,0 %, recortado desde −?-?\d/);
+  });
+
+  it('mensaje: sin valor, con el motivo; las demás alertas del cálculo no se muestran', () => {
+    expect(intrinsicLines(run({ ocf: () => 10 }))).toEqual(['Valor intrínseco: sin valor (flujo de caja libre ≤ 0)']);
+    expect(intrinsicLines(run({}, { riskFree: null }))).toEqual(['Valor intrínseco: sin valor (sin tasa del bono a 10 años)']);
+    expect(intrinsicLines(run({ from: 2024 }))).toEqual(['Valor intrínseco: sin valor (2 ejercicios válidos para estimar el crecimiento (mínimo 3))']);
+    const noSbc = intrinsicLines(run({ omit: ['ShareBasedCompensation'] }));
+    expect(noSbc.join('\n')).not.toMatch(/acciones|⚠️/);
+    expect(intrinsicLines(undefined)).toEqual([]);
+  });
+
+  it('bloque completo, detalle del botón y línea compacta lo incluyen', () => {
+    const ev = evaluate(evalInput(), CFG);
+    const e = entry();
+    expect(fullBlock(e, ev, undefined, false)).toContain('Valor intrínseco: <b>USD');
+    expect(detailText(e, ev)).toContain('Crecimiento 10 años:');
+    expect(compactLine(e, ev, false, true)).toMatch(/ · margen [+−-]?\d+ %$/);
+    expect(compactLine(e, { ...ev, intrinsic: undefined }, false, true)).not.toContain('margen');
+    expect(compactLine(e, ev, false, false)).not.toContain('margen');
   });
 });

@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.15 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.16 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -151,8 +151,14 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
 9. **Sin valor**, con el motivo, si: FCF₀ ≤ 0; falta el resultado operativo, el capex, la deuda, la caja o el patrimonio;
    el capital invertido o el NOPAT son ≤ 0; no hay tasa del bono; o r ≤ g_T.
 10. **Formato** (acción completa y "Ver detalle"), por ejemplo:
-    `Valor intrínseco: US$ 123 (margen +18 %) · con 3 pts menos de crecimiento: US$ 98`
-    `Crecimiento 10 años: 12 % (reinversión 40 % × ROIC 30 %) · tasa 7,2 %`
+    `Valor intrínseco: USD 123,00 (margen +18 %) · con 3 pts menos de crecimiento: USD 98,00`
+    `Crecimiento 10 años: 14,6 % (mediana de 5 años; reinversión 35 %, ROIC 34 %) · tasa 8,0 %`
+    - La reinversión y el ROIC son medianas para mostrar: el crecimiento es la mediana de los productos, así que no
+      tiene por qué coincidir con el producto de esas dos.
+    - Sin el texto de sensibilidad si el crecimiento ya está en el piso; "recortado desde X %" si se acotó.
+    - En el grupo "Sin cambios", la línea compacta suma el margen. Sin valor: `Valor intrínseco: sin valor (motivo)`.
+    - **Para no meter ruido**, las demás alertas del cálculo (pagos en acciones, amortizaciones o capital de trabajo
+      sin informar, impuestos al 21 %) no van en Telegram: se guardan en la ficha y se muestran en el informe (§6.7).
 11. **Datos (Microsoft verificado 2026-12-18):** ventas, EBIT e impuestos de la SEC coinciden con el curso. Se agregan los conceptos de pagos en acciones, capital de trabajo, arrendamientos operativos y tasa de impuestos a las
     equivalencias de §4. Microsoft no informa las amortizaciones con los nombres actuales (usa `Depreciation`): se suma
     como alternativa (hoy su EBITDA da vacío, sin efecto porque su múltiplo es P/E).
@@ -463,6 +469,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.16 · §3.4 integrada a la evaluación (campo `intrinsic`, no cambia la categoría), a las fichas (validadas con zod) y a los mensajes (dos líneas por acción completa; margen en la línea compacta; alertas del cálculo solo en el informe).
 - 2026-12-18 · v0.15 · Núcleo de §3.4 implementado (`src/core/valuation/intrinsic.ts`, sin integrar todavía a la evaluación ni a los mensajes). Precisión: inventarios opcionales en el capital de trabajo (empresas sin inventario); signos de IFRS. Primera mirada con datos reales (parámetros sin tocar): Apple da crecimiento 0 % (casi no reinvierte: devuelve el flujo con recompras), Microsoft ~14,6 %, NVIDIA ~15,3 %.
 - 2026-12-18 · v0.14 · §3.4 cerrada: capex de mantenimiento = amortizaciones (tope: capex total), impuestos fuera de rango → 21 %. §6.7 decidida: informe a pedido para cualquier ticker de la SEC. Decisión de Bruno.
 - 2026-12-18 · v0.13 · §3.4: flujo libre con solo el capex de mantenimiento (como el curso de referencia; estimado = amortizaciones, a confirmar), crecimiento = mediana de 5 ejercicios de reinversión × ROIC, arrendamientos en el capital invertido. Verificado con Microsoft que ventas, EBIT e impuestos de la SEC coinciden con el curso. Propuesta §6.7: informe con tablas solo a pedido (plantilla fija servida por el Worker, workflow lanzado desde Telegram). Decisión de Bruno.

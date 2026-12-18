@@ -3,6 +3,7 @@
  * se parte en varios por bloques y, si un bloque solo no entra, es un error explícito.
  */
 import type { DataFlag, Evaluation, NoDataReason, Verdict } from '../valuation/evaluate';
+import type { IntrinsicNoValue, IntrinsicResult } from '../valuation/intrinsic';
 import type { PrimaryMultiple, WatchEntry } from '../valuation/point';
 import type { PlanError } from '../watchlist';
 
@@ -57,6 +58,40 @@ export function reasonText(r: NoDataReason, primary: PrimaryMultiple): string {
   }
 }
 
+export function intrinsicReasonText(r: IntrinsicNoValue): string {
+  switch (r.kind) {
+    case 'missing_cash_flow':
+      return 'falta el flujo operativo o el capex de los últimos 12 meses';
+    case 'non_positive_fcf':
+      return 'flujo de caja libre ≤ 0';
+    case 'few_growth_years':
+      return `${r.valid} ejercicios válidos para estimar el crecimiento (mínimo ${r.min})`;
+    case 'no_rate':
+      return 'sin tasa del bono a 10 años';
+    case 'rate_below_terminal':
+      return `la tasa de descuento (${pct1(r.rate)}) no supera el crecimiento perpetuo (${pct1(r.terminal)})`;
+  }
+}
+
+/**
+ * Valor intrínseco en dos líneas (spec §3.4): valor, margen y sensibilidad; crecimiento y tasa. Solo lo esencial: las
+ * alertas del cálculo (pagos en acciones, capital de trabajo, impuestos) van al informe, salvo el crecimiento recortado,
+ * que cambia mucho el valor.
+ */
+export function intrinsicLines(r: IntrinsicResult | undefined): string[] {
+  if (!r) return [];
+  if (!r.ok) return [`Valor intrínseco: sin valor (${intrinsicReasonText(r.reason)})`];
+  const v = r.value;
+  const delta = Math.round((v.growth - v.sensitivity.growth) * 100);
+  const sens = delta > 0 ? ` · con ${delta} pts menos de crecimiento: USD ${num(v.sensitivity.perUnit, 2)}` : '';
+  const clamped = v.flags.find((f) => f.kind === 'growth_clamped');
+  const clampText = clamped && clamped.kind === 'growth_clamped' ? `, recortado desde ${pct1(clamped.raw)}` : '';
+  return [
+    `Valor intrínseco: <b>USD ${num(v.perUnit, 2)}</b> (margen ${signedPct(v.margin)})${sens}`,
+    `Crecimiento 10 años: ${pct1(v.growth)}${clampText} (mediana de ${v.years.length} años; reinversión ${pct(v.medianReinvestmentRate)}, ROIC ${pct(v.medianRoic)}) · tasa ${pct1(v.discountRate)}`,
+  ];
+}
+
 type Named = Pick<WatchEntry, 'ticker' | 'name'>;
 
 const title = (e: Named, inPortfolio: boolean): string => `${inPortfolio ? '💼 ' : ''}<b>${esc(e.ticker)}</b>`;
@@ -74,6 +109,7 @@ export function fullBlock(e: Named, ev: Evaluation, previous: Verdict | undefine
     const median = ev.history.median !== null ? ` (mediana ${num(ev.history.median, 1)})` : '';
     lines.push(`${price} · ${m} ${num(ev.current ?? Number.NaN, 1)}${median} · percentil ${pct(ev.percentile ?? Number.NaN)}`);
   }
+  lines.push(...intrinsicLines(ev.intrinsic));
   if (ev.impliedGrowth !== null) lines.push(`Crecimiento implícito: ${pct1(ev.impliedGrowth)} anual`);
   for (const f of ev.flags) lines.push(`⚠️ ${flagText(f)}`);
   return lines.join('\n');
@@ -87,7 +123,8 @@ export function compactLine(e: WatchEntry, ev: Evaluation, inPortfolio: boolean,
   const base = `${title(e, inPortfolio)} — ${VERDICT_LABEL[ev.verdict]}`;
   if (!full) return base;
   if (ev.verdict === 'sin_datos') return ev.reason ? `${base} (${reasonText(ev.reason, ev.primary)})` : base;
-  return `${base} · ${MULTIPLE_LABEL[ev.primary]} ${num(ev.current ?? Number.NaN, 1)} · percentil ${pct(ev.percentile ?? Number.NaN)}`;
+  const margin = ev.intrinsic?.ok ? ` · margen ${signedPct(ev.intrinsic.value.margin)}` : '';
+  return `${base} · ${MULTIPLE_LABEL[ev.primary]} ${num(ev.current ?? Number.NaN, 1)} · percentil ${pct(ev.percentile ?? Number.NaN)}${margin}`;
 }
 
 export const failedLine = (e: WatchEntry, inPortfolio: boolean, previous: Verdict | undefined): string =>

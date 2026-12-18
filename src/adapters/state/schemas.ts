@@ -48,6 +48,50 @@ const flagSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('missing_balance') }),
 ]);
 
+const intrinsicFlagSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('no_sbc') }),
+  z.object({ kind: z.literal('no_da') }),
+  z.object({ kind: z.literal('no_working_capital'), years: z.number().int() }),
+  z.object({ kind: z.literal('tax_fallback'), years: z.number().int() }),
+  z.object({ kind: z.literal('growth_clamped'), raw: num, to: num }),
+]);
+
+const intrinsicSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    value: z.object({
+      fcf0: num,
+      maintenanceCapex: num,
+      expansionCapex: num,
+      years: z.array(
+        z.object({ end: date, nopat: num, reinvestment: num, investedCapital: num, reinvestmentRate: num, roic: num, growth: num }),
+      ),
+      growthRaw: num,
+      growth: num,
+      medianReinvestmentRate: num,
+      medianRoic: num,
+      discountRate: num,
+      terminalGrowth: num,
+      equityValue: num,
+      perUnit: num,
+      margin: num,
+      sensitivity: z.object({ growth: num, perUnit: num, margin: num }),
+      flags: z.array(intrinsicFlagSchema),
+    }),
+  }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('missing_cash_flow') }),
+      z.object({ kind: z.literal('non_positive_fcf'), fcf: num }),
+      z.object({ kind: z.literal('few_growth_years'), valid: z.number().int(), min: z.number().int() }),
+      z.object({ kind: z.literal('no_rate') }),
+      z.object({ kind: z.literal('rate_below_terminal'), rate: num, terminal: num }),
+    ]),
+    flags: z.array(intrinsicFlagSchema),
+  }),
+]);
+
 export const evaluationSchema = z.object({
   ticker: z.string(),
   asOf: date,
@@ -78,6 +122,7 @@ export const evaluationSchema = z.object({
     })
     .optional(),
   impliedGrowth: num.nullable(),
+  intrinsic: intrinsicSchema.optional(),
   flags: z.array(flagSchema),
 }) satisfies z.ZodType<Evaluation>;
 

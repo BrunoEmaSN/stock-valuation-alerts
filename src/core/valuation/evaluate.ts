@@ -5,6 +5,7 @@
 import { VALUATION_CONFIG_PREFIX, configVersion, type ValuationConfig } from '../config';
 import { daysBetween, monthEndsBefore } from '../dates';
 import { TAGS, lastTwoAnnual, latestInstant, ttm, type FactsByTag } from './facts';
+import { intrinsicValue, type IntrinsicResult } from './intrinsic';
 import { median } from './stats';
 import { closeAtOrBefore, pointAt, type ExclusionReason, type Point, type PriceSeries, type WatchEntry } from './point';
 
@@ -51,6 +52,11 @@ export interface Evaluation {
   today?: Pick<Point, 'priceDate' | 'price' | 'marketCap' | 'ev' | 'pe' | 'evEbitda' | 'fcfYield' | 'pb'> & { basis: 'ttm' | 'annual'; periodEnd: string };
   /** crecimiento perpetuo implícito (null si el flujo libre es <= 0 o no hay tasa) */
   impliedGrowth: number | null;
+  /**
+   * Valor intrínseco y margen de seguridad (spec §3.4): solo contexto, no cambia `verdict`. Ausente si no hubo precio o
+   * cifras de hoy (y en fichas anteriores a la v0.15 de la spec).
+   */
+  intrinsic?: IntrinsicResult;
   flags: DataFlag[];
 }
 
@@ -180,7 +186,12 @@ export function evaluate(input: EvaluateInput, cfg: ValuationConfig): Evaluation
     basis: pt.ref.basis,
     periodEnd: pt.ref.end,
   };
-  const common = { today, flags: dataFlags(r.point, asOf, cfg), impliedGrowth: impliedGrowth(r.point.fcfYield, riskFree, entry.riskPremium) };
+  const common = {
+    today,
+    flags: dataFlags(r.point, asOf, cfg),
+    impliedGrowth: impliedGrowth(r.point.fcfYield, riskFree, entry.riskPremium),
+    intrinsic: intrinsicValue({ known: pt.known, price: pt.price, marketCap: pt.marketCap, riskFree, riskPremium: entry.riskPremium }, cfg),
+  };
 
   if (!primary.ok) return noData({ kind: 'current_not_computable', cause: primary.reason }, common);
   const excludedN = summary.window - summary.valid;
