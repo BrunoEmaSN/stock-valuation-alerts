@@ -5,7 +5,9 @@
  */
 import { z } from 'zod';
 import { decryptJson, encryptJson } from '../adapters/state/crypto';
-import { TICKER_RE } from './informe';
+
+/** Mismo formato que la lista de seguimiento; se acepta el punto de las clases (BRK.B). */
+export const TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 
 const PAD_TO = 10;
 const pedidoSchema = z.object({ t: z.string().regex(TICKER_RE), p: z.string() }).strict();

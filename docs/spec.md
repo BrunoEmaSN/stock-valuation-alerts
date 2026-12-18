@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.19 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.20 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -402,6 +402,22 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      - El diario y el informe suben a `estado` archivos distintos: si uno subió en el medio, el otro hace rebase y
        reintenta (3 veces). Probado en local con clones superficiales como los de Actions.
      - Local: `npm run informe -- MSFT` muestra las tablas en la terminal y guarda `.informes/MSFT.json` (solo el pedido).
+   - **Página y comando (implementado 2026-12-18):**
+     - El Worker **arma la página del lado del servidor** (`src/core/report-page.ts`, TypeScript testeado) en vez de
+       mandar JavaScript al navegador: sin una línea de script, todo escapado, CSP `default-src 'none'; style-src 'self'`.
+       Lee `informes/<TICKER>.json` del commit que trae el enlace (`?t=MSFT&v=<commit>`): el raw de GitHub tiene ~5 min
+       de caché y con el commit nunca se ve una versión vieja. Valida con zod.
+     - `/informe TICKER` (también `/informe@bot` y clases con punto): mismo control de chat y usuario que el botón; el
+       Worker cifra el ticker y lanza el workflow con la API de GitHub (`GITHUB_DISPATCH_TOKEN`, permiso solo de
+       Actions). Otro comando = ayuda. Sin token, el comando no hace nada.
+     - El workflow contesta por Telegram después de subir la rama: enlace al commit, "la SEC no conoce el ticker" o "no
+       pude bajar los balances"; si la corrida falla, un aviso genérico. Necesita la variable de GitHub `WORKER_URL`.
+     - El webhook de Telegram ahora recibe también `message` (hay que volver a correr `npm run set-webhook`).
+     - CPU (medido en Node, no en Cloudflare): validar + armar ~0,6 ms por página ya en caliente; la primera vez en un
+       isolate nuevo, ~20 ms (zod y `Intl` se inicializan). **Sin verificar** cómo lo cuenta Cloudflare contra los 10 ms:
+       medir con los registros del Worker. Plan B: que el workflow guarde también el HTML ya armado y el Worker solo lo
+       sirva (sin CPU).
+     - Montos en miles de millones, millones o dólares según el tamaño de la empresa.
    - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
      años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
      el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
@@ -494,6 +510,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.20 · §6.7 completa: página del informe armada en el Worker (sin JavaScript, CSP estricta, enlace fijado al commit), comando `/informe` que lanza el workflow con el ticker cifrado, aviso con el enlace al terminar. CPU en frío sin verificar en Cloudflare.
 - 2026-12-18 · v0.19 · §6.7: workflow `informe` y `npm run informe` (pedido cifrado con relleno, toda la lista por pedido, ticker de fuera de la lista por el listado de la SEC); el diario reintenta la subida a `estado` con rebase.
 - 2026-12-18 · v0.18 · §6.7: tablas de 10 ejercicios implementadas en el núcleo (resultados, ROIC, flujo libre, asignación) y DCF año por año; verificadas con Microsoft contra el curso.
 - 2026-12-18 · v0.17 · El crecimiento implícito sale de los mensajes (redundante con el valor intrínseco; se sigue guardando en la ficha). Decisión de Bruno.

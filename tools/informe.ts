@@ -7,19 +7,27 @@
  *
  * GitHub Actions (workflow `informe`):
  *   npm run informe -- --ci
- *   Variables: PEDIDO (vacío, cifrado o ticker), STATE_DIR, STATE_KEY, SEC_USER_AGENT; TIINGO_KEY opcional.
- *   Regenera los informes de TODA la lista más el pedido. Los registros son PÚBLICOS: solo conteos, nunca el ticker.
+ *     Variables: PEDIDO (vacío, cifrado o ticker), STATE_DIR, STATE_KEY, SEC_USER_AGENT, PEDIDO_FILE; TIINGO_KEY opcional.
+ *     Regenera los informes de TODA la lista más el pedido y deja el resultado del pedido en PEDIDO_FILE (archivo
+ *     temporal del runner: no se sube ni se imprime).
+ *   npm run informe -- --avisar
+ *     Después de subir la rama: manda por Telegram el enlace (fijado al commit COMMIT) o el problema.
+ *     Variables: PEDIDO_FILE, COMMIT, WORKER_URL, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
+ *   npm run informe -- --avisar-falla      (si la corrida falló: aviso genérico)
+ *   Los registros son PÚBLICOS: solo conteos, nunca el ticker.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SecFundamentals, SecTickers } from '../src/adapters/fundamentals/sec';
 import { TiingoPrices } from '../src/adapters/prices/tiingo';
 import { YahooPrices, YahooTenYear } from '../src/adapters/prices/yahoo';
 import { TreasuryTenYear } from '../src/adapters/rates/treasury';
+import { TelegramNotifier } from '../src/adapters/notify/telegram';
 import { FileStateStore } from '../src/adapters/state/files';
 import type { Sources } from '../src/app/evaluate-all';
 import { UnknownTicker, buildInformes } from '../src/app/informe';
+import { avisoPedido, type PedidoResult } from '../src/app/informe-aviso';
 import { decodePedido } from '../src/app/pedido';
 import { parseWatchlist } from '../src/app/watchlist-config';
 import { intrinsicLines } from '../src/core/alerts/format';
@@ -104,6 +112,27 @@ function printInforme(inf: Informe): void {
 }
 
 async function main(): Promise<void> {
+  if (args.includes('--avisar-falla')) {
+    await new TelegramNotifier(required('TELEGRAM_TOKEN'), required('TELEGRAM_CHAT_ID')).send('⚠️ El informe que pediste falló en GitHub. Revisá la última corrida del workflow "informe".');
+    console.log('Aviso de falla enviado por Telegram.');
+    return;
+  }
+
+  if (args.includes('--avisar')) {
+    const pedidoFile = required('PEDIDO_FILE');
+    let raw: string;
+    try {
+      raw = await readFile(pedidoFile, 'utf8');
+    } catch {
+      console.log('Sin pedido: no hay nada que avisar.');
+      return;
+    }
+    const text = avisoPedido(JSON.parse(raw) as unknown, { workerUrl: required('WORKER_URL'), commit: required('COMMIT') });
+    await new TelegramNotifier(required('TELEGRAM_TOKEN'), required('TELEGRAM_CHAT_ID')).send(text);
+    console.log('Aviso enviado por Telegram.');
+    return;
+  }
+
   const list = parseWatchlist(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'config', 'watchlist.json'), 'utf8')));
   const asOf = runClock(Date.now(), ALERTS_CONFIG).asOf;
   const directory = new SecTickers({ userAgent: required('SEC_USER_AGENT') });
@@ -116,19 +145,32 @@ async function main(): Promise<void> {
     } catch {
       throw new Error('pedido inválido');
     }
+    const pedidoFile = process.env.PEDIDO_FILE?.trim();
+    const record = async (r: PedidoResult) => {
+      if (requested && pedidoFile) await writeFile(pedidoFile, JSON.stringify(r));
+    };
     const state = await store.load();
     let out;
     try {
       out = await buildInformes({ list, ...(requested ? { requested } : {}), wholeList: true, asOf, previous: state?.public.verdicts ?? {}, sources: sources(), directory }, VALUATION_CONFIG, REPORT_CONFIG);
     } catch (e) {
-      // sin nombrar el ticker: los registros son públicos
-      if (e instanceof UnknownTicker) throw new Error('la SEC no conoce el ticker pedido');
+      if (e instanceof UnknownTicker && requested) {
+        await record({ ticker: requested, status: 'unknown' });
+        // sin nombrar el ticker: los registros son públicos
+        console.log('La SEC no conoce el ticker pedido (se avisa por Telegram).');
+        return;
+      }
       throw e;
     }
     await store.saveInformes(out.informes);
+    if (requested) {
+      const t = requested.replace('.', '-');
+      await record({ ticker: t, status: out.informes.some((i) => i.ticker === t) ? 'ok' : 'no_facts' });
+    }
     console.log(`OK: ${out.informes.length} informe(s) del cierre del ${asOf}; ${out.withoutPrice.length} sin precio; ${out.failed.length} sin balances.`);
     return;
   }
+
 
   const ticker = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--out');
   if (!ticker) throw new Error('uso: npm run informe -- TICKER [--out carpeta]');

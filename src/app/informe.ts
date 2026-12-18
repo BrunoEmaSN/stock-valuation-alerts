@@ -10,9 +10,9 @@ import type { WatchEntry } from '../core/valuation/point';
 import type { TickerDirectoryPort } from '../ports/sources';
 import type { Sources } from './evaluate-all';
 import { AllSourcesFailed, firstOk } from './fallback';
+import { TICKER_RE } from './pedido';
 
-/** Mismo formato que la lista de seguimiento; se acepta el punto de las clases (BRK.B). */
-export const TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+export { TICKER_RE };
 
 export class UnknownTicker extends Error {
   constructor(readonly ticker: string) {

@@ -33,6 +33,7 @@ jobs:
       - name: Generar los informes
         env:
           PEDIDO: ${{ inputs.pedido }}
+          PEDIDO_FILE: ${{ runner.temp }}/pedido.json
           STATE_DIR: .estado
           STATE_KEY: ${{ secrets.STATE_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
@@ -53,3 +54,17 @@ jobs:
           done
           echo "No se pudo subir la rama estado después de 3 intentos." >&2
           exit 1
+      - name: Avisar por Telegram (enlace fijado al commit)
+        if: success() && inputs.pedido != ''
+        env:
+          PEDIDO_FILE: ${{ runner.temp }}/pedido.json
+          WORKER_URL: ${{ vars.WORKER_URL }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: COMMIT="$(git -C .estado rev-parse HEAD)" npm run informe --silent -- --avisar
+      - name: Avisar si falló
+        if: failure() && inputs.pedido != ''
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: npm run informe --silent -- --avisar-falla

@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { PrivateState, PublicState } from '../../core/alerts/decide';
 import type { Evaluation } from '../../core/valuation/evaluate';
+import type { Informe } from '../../core/report';
 import type { WatchEntry } from '../../core/valuation/point';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -158,3 +159,79 @@ export const fichasSchema = z.object({
     }),
   ),
 }) satisfies z.ZodType<Fichas>;
+
+// --- informe a pedido (spec §6.7): lo lee el Worker para armar la página ---
+const nn = num.nullable();
+const yearRowSchema = z.object({
+  end: date,
+  income: z.object({
+    revenue: nn,
+    revenueGrowth: nn,
+    ebitda: nn,
+    ebitdaMargin: nn,
+    da: nn,
+    ebit: nn,
+    ebitMargin: nn,
+    interestExpense: nn,
+    pretax: nn,
+    tax: nn,
+    taxRate: nn,
+    netIncome: nn,
+    netMargin: nn,
+    dilutedShares: nn,
+    sharesGrowth: nn,
+    eps: nn,
+    epsGrowth: nn,
+  }),
+  returns: z.object({
+    nopat: nn,
+    taxFallback: z.boolean(),
+    cash: nn,
+    debt: nn,
+    leases: nn,
+    equity: nn,
+    investedCapital: nn,
+    roe: nn,
+    roic: nn,
+    reinvestmentRate: nn,
+    growth: nn,
+  }),
+  cashFlow: z.object({
+    ocf: nn,
+    capex: nn,
+    maintenanceCapex: nn,
+    expansionCapex: nn,
+    sbc: nn,
+    workingCapitalChange: nn,
+    fcf: nn,
+    fcfMargin: nn,
+    fcfPerShare: nn,
+    fcfGrowth: nn,
+  }),
+  allocation: z.object({ expansionCapex: nn, acquisitions: nn, buybacks: nn, netDebtRepayment: nn, dividends: nn, total: nn }),
+});
+
+export const informeSchema = z.object({
+  v: z.literal(1),
+  ticker: z.string().regex(/^[A-Z][A-Z0-9-]{0,9}$/),
+  name: z.string().max(200),
+  cik: z.string().regex(/^\d{1,10}$/),
+  asOf: date,
+  inList: z.boolean(),
+  primary,
+  riskPremium: num,
+  evaluation: evaluationSchema.optional(),
+  tables: z.object({
+    years: z.array(yearRowSchema).max(50),
+    medians: z.object({ roe: nn, roic: nn, reinvestmentRate: nn, growth: nn }),
+  }),
+  dcf: z
+    .object({
+      rows: z.array(z.object({ year: z.number().int(), fcf: num, discountFactor: num, presentValue: num })).max(50),
+      terminalValue: num,
+      terminalPresentValue: num,
+      equityValue: num,
+    })
+    .optional(),
+  sources: z.object({ facts: sourceName, prices: sourceName.optional(), rate: sourceName.optional() }),
+}) satisfies z.ZodType<Informe>;

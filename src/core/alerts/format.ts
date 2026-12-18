@@ -3,17 +3,25 @@
  * se parte en varios por bloques y, si un bloque solo no entra, es un error explícito.
  */
 import type { DataFlag, Evaluation, NoDataReason, Verdict } from '../valuation/evaluate';
-import type { IntrinsicNoValue, IntrinsicResult } from '../valuation/intrinsic';
+import type { IntrinsicFlag, IntrinsicNoValue, IntrinsicResult } from '../valuation/intrinsic';
 import type { PrimaryMultiple, WatchEntry } from '../valuation/point';
 import type { PlanError } from '../watchlist';
 
 export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const num = (x: number, digits: number): string =>
-  new Intl.NumberFormat('es-AR', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(x);
+/** Un formateador por cantidad de decimales: crearlo es caro (la página del informe formatea ~1000 números). */
+const FORMATTERS = new Map<number, Intl.NumberFormat>();
+export function num(x: number, digits: number): string {
+  let f = FORMATTERS.get(digits);
+  if (!f) {
+    f = new Intl.NumberFormat('es-AR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    FORMATTERS.set(digits, f);
+  }
+  return f.format(x);
+}
 export const pct = (x: number): string => `${num(x * 100, 0)} %`;
-const pct1 = (x: number): string => `${num(x * 100, 1)} %`;
-const signedPct = (x: number): string => `${x > 0 ? '+' : ''}${pct(x)}`;
+export const pct1 = (x: number): string => `${num(x * 100, 1)} %`;
+export const signedPct = (x: number): string => `${x > 0 ? '+' : ''}${pct(x)}`;
 export const dmy = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 export const VERDICT_LABEL: Readonly<Record<Verdict, string>> = { barata: 'barata', normal: 'normal', cara: 'cara', sin_datos: 'sin datos' };
@@ -55,6 +63,21 @@ export function reasonText(r: NoDataReason, primary: PrimaryMultiple): string {
       return `historia corta: ${r.valid} meses válidos de ${r.min} necesarios`;
     case 'too_many_excluded':
       return `${r.excluded} de ${r.window} meses quedaron fuera de la historia (tope ${pct(r.maxFraction)}): no representa a la empresa`;
+  }
+}
+
+export function intrinsicFlagText(f: IntrinsicFlag): string {
+  switch (f.kind) {
+    case 'no_sbc':
+      return 'La empresa no informa pagos en acciones: el flujo libre no los resta (sale más alto).';
+    case 'no_da':
+      return 'No se encontraron amortizaciones: se restó todo el capex como mantenimiento (flujo libre más bajo).';
+    case 'no_working_capital':
+      return `Sin capital de trabajo informado en ${f.years} ejercicio(s): la reinversión va sin él.`;
+    case 'tax_fallback':
+      return `Tasa de impuestos atípica o sin datos en ${f.years} ejercicio(s): se usó 21 %.`;
+    case 'growth_clamped':
+      return `El crecimiento calculado (${pct1(f.raw)}) se recortó a ${pct1(f.to)}.`;
   }
 }
 
