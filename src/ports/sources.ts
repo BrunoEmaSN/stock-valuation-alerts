@@ -19,3 +19,10 @@ export interface RatePort {
   readonly name: string;
   tenYear(asOf: string): Promise<{ date: string; value: number }>;
 }
+
+/** Ticker → empresa en la SEC (para el informe de una acción que no está en la lista, spec §6.7). */
+export interface TickerDirectoryPort {
+  readonly name: string;
+  /** undefined si la SEC no conoce el ticker */
+  lookup(ticker: string): Promise<{ cik: string; name: string } | undefined>;
+}

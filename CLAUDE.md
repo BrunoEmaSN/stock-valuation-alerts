@@ -27,6 +27,7 @@ npm run typecheck    # tsc --noEmit
 npm run dev          # wrangler dev
 npm run deploy       # wrangler deploy
 npm run report       # evalúa la lista con datos reales (lee .dev.vars) y muestra el resumen; no manda nada
+npm run informe -- MSFT  # informe con tablas de 10 años de una acción (lee .dev.vars); guarda .informes/MSFT.json
 npx wrangler deploy --dry-run --outdir /tmp/wr-out   # verifica que el bundle compila
 npm audit --omit=dev # vulnerabilidades que llegan al Worker
 ```
@@ -34,15 +35,17 @@ Hecho = typecheck + tests en verde (+ `wrangler deploy --dry-run` si se tocó el
 
 ## Arquitectura (puertos y adaptadores)
 ```
-src/core/      núcleo PURO: config (parámetros), dates, valuation/ (facts, point, evaluate), watchlist, alerts/ (decide, format)
+src/core/      núcleo PURO: config (parámetros), dates, valuation/ (facts, point, evaluate, intrinsic, tables, stats),
+               watchlist, alerts/ (decide, format), report (informe a pedido)
 src/ports/     contratos: NotifierPort, FundamentalsPort/PricesPort/RatePort, ProviderError
 src/adapters/  http (getJson/getText) · fundamentals/sec · prices/{yahoo,tiingo} · rates/treasury · notify/telegram ·
                state/{crypto,files,schemas} · d1 (sin uso)
-src/app/       orquestación: daily (corrida diaria), evaluate-all, fallback (fuentes en orden), button, expire, auth
+src/app/       orquestación: daily (corrida diaria), evaluate-all, fallback (fuentes en orden), informe, pedido (cifrado),
+               button, expire, auth
 src/index.ts   Worker: POST /telegram (botón), scheduled (vencimiento de botones), /health
-tools/         report (local, sin mandar) · daily (Actions) · state-key · set-webhook
+tools/         report (local, sin mandar) · daily (Actions) · informe (local y Actions) · state-key · set-webhook
 config/        watchlist.json (lista pública, validada con zod)
-test/          boundaries · valuation.core · alerts · sources · daily · button · infra (sin internet)
+test/          boundaries · valuation.core · intrinsic · tables · informe · alerts · sources · daily · button · infra (sin internet)
 docs/spec.md   la especificación sobre la que se itera
 ```
 

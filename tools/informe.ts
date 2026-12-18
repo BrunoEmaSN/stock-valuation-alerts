@@ -1,0 +1,150 @@
+/**
+ * Informe a pedido (spec §6.7).
+ *
+ * Local (lee .dev.vars; no manda nada):
+ *   npm run informe -- MSFT                 # muestra las tablas en la terminal y guarda .informes/MSFT.json
+ *   npm run informe -- MSFT --out carpeta   # en otra carpeta
+ *
+ * GitHub Actions (workflow `informe`):
+ *   npm run informe -- --ci
+ *   Variables: PEDIDO (vacío, cifrado o ticker), STATE_DIR, STATE_KEY, SEC_USER_AGENT; TIINGO_KEY opcional.
+ *   Regenera los informes de TODA la lista más el pedido. Los registros son PÚBLICOS: solo conteos, nunca el ticker.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SecFundamentals, SecTickers } from '../src/adapters/fundamentals/sec';
+import { TiingoPrices } from '../src/adapters/prices/tiingo';
+import { YahooPrices, YahooTenYear } from '../src/adapters/prices/yahoo';
+import { TreasuryTenYear } from '../src/adapters/rates/treasury';
+import { FileStateStore } from '../src/adapters/state/files';
+import type { Sources } from '../src/app/evaluate-all';
+import { UnknownTicker, buildInformes } from '../src/app/informe';
+import { decodePedido } from '../src/app/pedido';
+import { parseWatchlist } from '../src/app/watchlist-config';
+import { intrinsicLines } from '../src/core/alerts/format';
+import { runClock } from '../src/core/alerts/decide';
+import { ALERTS_CONFIG, REPORT_CONFIG, VALUATION_CONFIG } from '../src/core/config';
+import type { Informe } from '../src/core/report';
+
+const args = process.argv.slice(2);
+const ci = args.includes('--ci');
+
+function required(name: string): string {
+  const v = process.env[name];
+  if (!v || !v.trim()) throw new Error(`falta la variable ${name}`);
+  return v.trim();
+}
+
+function sources(): Sources {
+  const tiingoKey = process.env.TIINGO_KEY?.trim();
+  return {
+    fundamentals: [new SecFundamentals({ userAgent: required('SEC_USER_AGENT') })],
+    prices: [new YahooPrices(), ...(tiingoKey ? [new TiingoPrices({ token: tiingoKey })] : [])],
+    rates: [new TreasuryTenYear(), new YahooTenYear()],
+  };
+}
+
+/** Tablas en texto para la terminal (solo uso local). */
+function printInforme(inf: Informe): void {
+  const B = (x: number | null) => (x === null ? '—' : (x / 1e9).toFixed(1));
+  const P = (x: number | null) => (x === null ? '—' : `${(x * 100).toFixed(0)}%`);
+  const D = (x: number | null) => (x === null ? '—' : x.toFixed(2));
+  const ys = inf.tables.years;
+  const row = (name: string, f: (r: (typeof ys)[number]) => string) => console.log(name.padEnd(22), ys.map((r) => f(r).padStart(8)).join(''));
+  console.log(`\n${inf.ticker} · ${inf.name} · cierre ${inf.asOf}${inf.inList ? '' : ' · fuera de la lista: P/E y prima por defecto'}`);
+  const ev = inf.evaluation;
+  if (ev?.today) console.log(`Precio USD ${ev.today.price.toFixed(2)} · categoría ${ev.verdict}`);
+  else console.log('Sin precio: sin evaluación ni valor intrínseco (las tablas igual).');
+  for (const l of intrinsicLines(ev?.intrinsic)) console.log(l.replace(/<[^>]+>/g, ''));
+  console.log('\nRESULTADOS (miles de millones USD)');
+  row('Ejercicio', (r) => r.end.slice(0, 7));
+  row('Ventas', (r) => B(r.income.revenue));
+  row('  crecimiento', (r) => P(r.income.revenueGrowth));
+  row('EBITDA', (r) => B(r.income.ebitda));
+  row('EBIT', (r) => B(r.income.ebit));
+  row('  margen EBIT', (r) => P(r.income.ebitMargin));
+  row('Intereses', (r) => B(r.income.interestExpense));
+  row('Impuestos', (r) => B(r.income.tax));
+  row('  tasa', (r) => P(r.income.taxRate));
+  row('Ganancia neta', (r) => B(r.income.netIncome));
+  row('  margen neto', (r) => P(r.income.netMargin));
+  row('Beneficio por acción', (r) => D(r.income.eps));
+  row('Acciones diluidas', (r) => B(r.income.dilutedShares));
+  console.log('\nRETORNO SOBRE EL CAPITAL INVERTIDO');
+  row('NOPAT', (r) => B(r.returns.nopat));
+  row('Capital invertido', (r) => B(r.returns.investedCapital));
+  row('ROE', (r) => P(r.returns.roe));
+  row('ROIC', (r) => P(r.returns.roic));
+  row('Tasa de reinversión', (r) => P(r.returns.reinvestmentRate));
+  const m = inf.tables.medians;
+  console.log(`Medianas: ROE ${P(m.roe)} · ROIC ${P(m.roic)} · reinversión ${P(m.reinvestmentRate)} · crecimiento ${P(m.growth)}`);
+  console.log('\nFLUJO DE CAJA LIBRE');
+  row('Flujo operativo', (r) => B(r.cashFlow.ocf));
+  row('Capex mantenimiento', (r) => B(r.cashFlow.maintenanceCapex));
+  row('Capex expansión', (r) => B(r.cashFlow.expansionCapex));
+  row('Pagos en acciones', (r) => B(r.cashFlow.sbc));
+  row('Var. capital trabajo', (r) => B(r.cashFlow.workingCapitalChange));
+  row('Flujo libre', (r) => B(r.cashFlow.fcf));
+  row('  por acción', (r) => D(r.cashFlow.fcfPerShare));
+  console.log('\n¿DÓNDE FUE EL FLUJO LIBRE? (% del flujo libre)');
+  row('Capex expansión', (r) => P(r.allocation.expansionCapex));
+  row('Adquisiciones', (r) => P(r.allocation.acquisitions));
+  row('Recompras', (r) => P(r.allocation.buybacks));
+  row('Deuda neta amortizada', (r) => P(r.allocation.netDebtRepayment));
+  row('Dividendos', (r) => P(r.allocation.dividends));
+  row('Total', (r) => P(r.allocation.total));
+  if (inf.dcf) {
+    console.log('\nDCF (miles de millones USD)');
+    console.log('Año'.padEnd(22), inf.dcf.rows.map((r) => String(r.year).padStart(8)).join(''));
+    console.log('Flujo libre'.padEnd(22), inf.dcf.rows.map((r) => B(r.fcf).padStart(8)).join(''));
+    console.log('Valor presente'.padEnd(22), inf.dcf.rows.map((r) => B(r.presentValue).padStart(8)).join(''));
+    console.log(`Valor terminal ${B(inf.dcf.terminalValue)} (presente ${B(inf.dcf.terminalPresentValue)}) · valor del patrimonio ${B(inf.dcf.equityValue)}`);
+  }
+}
+
+async function main(): Promise<void> {
+  const list = parseWatchlist(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'config', 'watchlist.json'), 'utf8')));
+  const asOf = runClock(Date.now(), ALERTS_CONFIG).asOf;
+  const directory = new SecTickers({ userAgent: required('SEC_USER_AGENT') });
+
+  if (ci) {
+    const store = new FileStateStore(required('STATE_DIR'), required('STATE_KEY'));
+    let requested: string | undefined;
+    try {
+      requested = await decodePedido(process.env.PEDIDO, required('STATE_KEY'));
+    } catch {
+      throw new Error('pedido inválido');
+    }
+    const state = await store.load();
+    let out;
+    try {
+      out = await buildInformes({ list, ...(requested ? { requested } : {}), wholeList: true, asOf, previous: state?.public.verdicts ?? {}, sources: sources(), directory }, VALUATION_CONFIG, REPORT_CONFIG);
+    } catch (e) {
+      // sin nombrar el ticker: los registros son públicos
+      if (e instanceof UnknownTicker) throw new Error('la SEC no conoce el ticker pedido');
+      throw e;
+    }
+    await store.saveInformes(out.informes);
+    console.log(`OK: ${out.informes.length} informe(s) del cierre del ${asOf}; ${out.withoutPrice.length} sin precio; ${out.failed.length} sin balances.`);
+    return;
+  }
+
+  const ticker = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--out');
+  if (!ticker) throw new Error('uso: npm run informe -- TICKER [--out carpeta]');
+  const outDir = args.includes('--out') ? (args[args.indexOf('--out') + 1] ?? '.informes') : '.informes';
+  const out = await buildInformes({ list, requested: ticker, wholeList: false, asOf, sources: sources(), directory }, VALUATION_CONFIG, REPORT_CONFIG);
+  for (const f of out.failed) console.error(`${f.ticker}: ${f.error}`);
+  await mkdir(outDir, { recursive: true });
+  for (const inf of out.informes) {
+    printInforme(inf);
+    const path = join(outDir, `${inf.ticker}.json`);
+    await writeFile(path, `${JSON.stringify(inf, null, 2)}\n`);
+    console.log(`\nGuardado en ${path}`);
+  }
+}
+
+main().catch((e: unknown) => {
+  console.error(e instanceof Error ? e.message : 'error desconocido');
+  process.exit(1);
+});

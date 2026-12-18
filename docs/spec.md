@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.18 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.19 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -392,6 +392,16 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
    - **Privacidad:** los pedidos son públicos (registros de Actions y commits). Para no delatar qué acción interesa
      (puede ser de la cartera): el ticker viaja cifrado con `STATE_KEY` y cada pedido regenera los informes de **toda**
      la lista.
+     - **Implementado (2026-12-18):** workflow `.github/workflows/informe.yml` (parámetro `pedido`: vacío = toda la
+       lista; `v1:…` = cifrado desde el Worker; un ticker a la vista = corrida a mano, queda en los registros) y
+       `npm run informe -- --ci`. El ticker se rellena hasta 10 caracteres antes de cifrar (el largo del texto cifrado
+       no delata el del ticker) y el IV aleatorio hace que dos pedidos iguales no se puedan relacionar. El registro solo
+       muestra conteos. Un ticker de fuera de la lista deja su `informes/<TICKER>.json` en la rama pública: se sabe que
+       alguien lo pidió, pero no puede ser de la cartera (que está dentro de la lista).
+     - Sin precio (fuentes caídas), el informe sale igual con las tablas, sin evaluación ni valor intrínseco.
+     - El diario y el informe suben a `estado` archivos distintos: si uno subió en el medio, el otro hace rebase y
+       reintenta (3 veces). Probado en local con clones superficiales como los de Actions.
+     - Local: `npm run informe -- MSFT` muestra las tablas en la terminal y guarda `.informes/MSFT.json` (solo el pedido).
    - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
      años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
      el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
@@ -484,6 +494,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.19 · §6.7: workflow `informe` y `npm run informe` (pedido cifrado con relleno, toda la lista por pedido, ticker de fuera de la lista por el listado de la SEC); el diario reintenta la subida a `estado` con rebase.
 - 2026-12-18 · v0.18 · §6.7: tablas de 10 ejercicios implementadas en el núcleo (resultados, ROIC, flujo libre, asignación) y DCF año por año; verificadas con Microsoft contra el curso.
 - 2026-12-18 · v0.17 · El crecimiento implícito sale de los mensajes (redundante con el valor intrínseco; se sigue guardando en la ficha). Decisión de Bruno.
 - 2026-12-18 · v0.16 · §3.4 integrada a la evaluación (campo `intrinsic`, no cambia la categoría), a las fichas (validadas con zod) y a los mensajes (dos líneas por acción completa; margen en la línea compacta; alertas del cálculo solo en el informe).

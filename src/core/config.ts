@@ -160,6 +160,9 @@ export const ALERTS_CONFIG: AlertsConfig = {
 export interface ReportConfig {
   /** ejercicios anuales que muestran las tablas */
   years: number;
+  /** para un ticker que no está en la lista: múltiplo principal y prima de riesgo (spec §6.7) */
+  defaultPrimary: 'pe' | 'ev_ebitda';
+  defaultRiskPremium: number;
 }
 
-export const REPORT_CONFIG: ReportConfig = { years: 10 };
+export const REPORT_CONFIG: ReportConfig = { years: 10, defaultPrimary: 'pe', defaultRiskPremium: 0.03 };

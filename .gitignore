@@ -9,3 +9,6 @@ MEMORY.md
 data/
 out/
 .default.vars
+
+# Informes generados en local (npm run informe)
+.informes/

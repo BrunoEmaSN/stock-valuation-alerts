@@ -1,0 +1,55 @@
+# Informe a pedido (spec §6.7): regenera los informes con tablas de TODA la lista (más el ticker pedido, si no está en
+# la lista) y los guarda en `informes/` de la rama `estado`. Lo lanza el Worker con el ticker cifrado; también se puede
+# correr a mano. Los registros y los parámetros son PÚBLICOS: el script solo imprime conteos.
+name: informe
+on:
+  workflow_dispatch:
+    inputs:
+      pedido:
+        description: 'Vacío = toda la lista. Un ticker a la vista queda en los registros públicos: para uno de tu cartera, pedilo desde Telegram (va cifrado).'
+        required: false
+        default: ''
+permissions:
+  contents: write # para subir la rama `estado`
+concurrency:
+  group: informe
+  cancel-in-progress: false
+jobs:
+  informe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Traer la rama estado
+        run: |
+          git fetch --depth=1 origin estado
+          git worktree add .estado FETCH_HEAD
+          git -C .estado switch -c estado
+      - name: Generar los informes
+        env:
+          PEDIDO: ${{ inputs.pedido }}
+          STATE_DIR: .estado
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+        run: npm run informe --silent -- --ci
+      - name: Guardar (reintenta si la corrida diaria subió algo en el medio)
+        run: |
+          cd .estado
+          git add informes
+          if git diff --cached --quiet; then echo "Sin cambios en los informes."; exit 0; fi
+          # identidad para el commit y para el rebase del reintento
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "informes $(date -u +%F)"
+          for i in 1 2 3; do
+            git push -q origin estado && exit 0
+            git pull -q --rebase origin estado
+          done
+          echo "No se pudo subir la rama estado después de 3 intentos." >&2
+          exit 1

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Fact, FactsByTag } from '../../core/valuation/facts';
 import { ProviderError } from '../../ports/errors';
-import type { FundamentalsPort } from '../../ports/sources';
+import type { FundamentalsPort, TickerDirectoryPort } from '../../ports/sources';
 import { getJson, type FetchFn } from '../http';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -75,5 +75,41 @@ export class SecFundamentals implements FundamentalsPort {
       ...(this.opts.fetchFn ? { fetchFn: this.opts.fetchFn } : {}),
     });
     return normalizeCompanyFacts(raw);
+  }
+}
+
+const tickersSchema = z.record(z.string(), z.object({ cik_str: z.number().int().positive(), ticker: z.string().min(1), title: z.string() }));
+
+/** Normaliza `company_tickers.json` de la SEC a un mapa TICKER → empresa. Un registro inválido es error explícito. */
+export function normalizeTickers(raw: unknown): Map<string, { cik: string; name: string }> {
+  const r = tickersSchema.safeParse(raw);
+  if (!r.success) throw new ProviderError('sec', 'parse', `company_tickers con forma inesperada: ${r.error.issues[0]?.message ?? ''}`);
+  const out = new Map<string, { cik: string; name: string }>();
+  for (const x of Object.values(r.data)) {
+    const t = x.ticker.toUpperCase();
+    // si un ticker aparece dos veces gana el primero (el listado viene ordenado por tamaño)
+    if (!out.has(t)) out.set(t, { cik: String(x.cik_str), name: x.title });
+  }
+  return out;
+}
+
+/** Listado oficial de tickers de la SEC (`company_tickers.json`, ~800 KB). Se baja una vez por instancia. */
+export class SecTickers implements TickerDirectoryPort {
+  readonly name = 'sec';
+  private readonly userAgent: string;
+  private cache: Promise<Map<string, { cik: string; name: string }>> | undefined;
+  constructor(private readonly opts: SecOpts) {
+    this.userAgent = opts.userAgent.trim();
+    if (!this.userAgent) throw new ProviderError('sec', 'unsupported', 'falta SEC_USER_AGENT ("Nombre email")');
+  }
+
+  async lookup(ticker: string): Promise<{ cik: string; name: string } | undefined> {
+    this.cache ??= getJson('sec', 'https://www.sec.gov/files/company_tickers.json', {
+      headers: { 'user-agent': this.userAgent },
+      timeoutMs: this.opts.timeoutMs ?? 30_000,
+      ...(this.opts.fetchFn ? { fetchFn: this.opts.fetchFn } : {}),
+    }).then(normalizeTickers);
+    // la SEC escribe las clases con guion (BRK-B); se acepta también el punto (BRK.B)
+    return (await this.cache).get(ticker.toUpperCase().replace('.', '-'));
   }
 }

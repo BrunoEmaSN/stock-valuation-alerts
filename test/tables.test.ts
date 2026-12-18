@@ -36,7 +36,7 @@ const base: CompanySpec = {
 };
 
 const tables = (spec: Partial<CompanySpec> = {}, years = REPORT_CONFIG.years): FinancialTables =>
-  financialTables(knownBefore(asFacts(makeFacts({ ...base, ...spec })), TODAY), CFG, { years });
+  financialTables(knownBefore(asFacts(makeFacts({ ...base, ...spec })), TODAY), CFG, { ...REPORT_CONFIG, years });
 const last = (t: FinancialTables) => t.years[t.years.length - 1]!;
 
 describe('tablas del informe (§6.7)', () => {
