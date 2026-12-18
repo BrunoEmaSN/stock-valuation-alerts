@@ -5,12 +5,12 @@
 # Bot de Telegram (BotFather) y chat donde llegan los avisos
 TELEGRAM_TOKEN=
 TELEGRAM_CHAT_ID=
-
-# id numérico del único usuario autorizado a usar el bot (te lo da @userinfobot)
 TELEGRAM_ALLOWED_USER_ID=
-
-# secret_token del webhook de Telegram: 16-256 caracteres [A-Za-z0-9_-]
+# Secreto del webhook del botón "Ver detalle" (encabezado X-Telegram-Bot-Api-Secret-Token)
 TELEGRAM_WEBHOOK_SECRET=
 
-# Bearer token para el endpoint /probe
+# Bearer token de los endpoints de diagnóstico (/health)
 PROBE_TOKEN=
+
+# User-Agent para la SEC: "Nombre email" (lo exige la SEC)
+SEC_USER_AGENT=

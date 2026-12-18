@@ -1,4 +1,4 @@
-import { ProviderError } from '../../ports/market';
+import { ProviderError } from '../ports/errors';
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -6,6 +6,8 @@ export interface HttpOpts {
   fetchFn?: FetchFn;
   timeoutMs?: number;
   retries?: number;
+  /** encabezados extra (p. ej. el User-Agent que exige la SEC) */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -21,7 +23,7 @@ export async function getJson(provider: string, url: string, opts: HttpOpts = {}
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetchFn(url, {
-        headers: { accept: 'application/json' },
+        headers: { accept: 'application/json', ...opts.headers },
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.status === 451 || res.status === 403) {
