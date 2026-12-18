@@ -57,6 +57,9 @@ docs/spec.md   la especificación sobre la que se itera
 - Endpoints del Worker con `Authorization: Bearer <token>` (comparación en tiempo constante, `src/app/auth.ts`).
 - No loguear tokens. Los errores de Telegram no incluyen la URL (contiene el token).
 - **El repo es público**: no subir datos personales (por eso `MEMORY.md` está en `.gitignore`).
+- `main` está protegida por un ruleset: solo se entra por PR, con el CI (`verificar`) en verde y la aprobación del
+  code owner (`.github/CODEOWNERS`); el admin la puede saltear al mergear, pero nadie pushea directo. Los tags `v*`
+  no se pueden borrar ni mover.
 
 ## Convenciones
 - TypeScript estricto con `noUncheckedIndexedAccess`; sin `any`.
