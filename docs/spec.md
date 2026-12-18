@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.12 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.13 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -104,18 +104,31 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
 2. **Sin mirar el futuro:** todas las cifras son las presentadas estrictamente antes del día del precio (igual que §3.1),
    con la misma base (últimos 12 meses con trimestrales; último anual en emisores extranjeros). Por ahora se calcula
    **solo para hoy** (sin historia de márgenes).
-3. **Flujo de caja libre inicial (FCF₀)** = flujo operativo − capex − pagos en acciones (`ShareBasedCompensation`), de
-   los últimos 12 meses. Los pagos en acciones se restan porque son un costo real (diluyen) que el flujo operativo suma
-   de vuelta. Si la empresa no los informa: se usa sin restarlos y con una alerta.
+3. **Flujo de caja libre inicial (FCF₀)** = flujo operativo − **capex de mantenimiento** − pagos en acciones
+   (`ShareBasedCompensation`), de los últimos 12 meses.
+   - **Solo el capex de mantenimiento [DECIDIDA 2026-12-18]**, como en el método del curso de referencia: el capex de
+     expansión es una decisión de asignación de capital (se muestra en "¿dónde fue el flujo libre?"), no un costo de
+     mantener el negocio. La SEC no lo separa: **[A CONFIRMAR]** se estima como las amortizaciones de los 12 meses, con
+     tope en el capex total (capex de expansión = capex total − mantenimiento).
+   - Riesgo aceptado: el crecimiento (punto 4) sale de reinvertir, y esa reinversión ya no se resta del flujo. Es más
+     optimista que restar todo el capex (en Microsoft 2026, el flujo pasa de ~67 a ~137 mil millones). Lo compensa en
+     parte el margen de seguridad; se revisa en la semana en sombra.
+   - Los pagos en acciones se restan porque son un costo real (diluyen) que el flujo operativo suma de vuelta. Si la
+     empresa no los informa: se usa sin restarlos y con una alerta.
 4. **Crecimiento de los años 1 a 10 (g₁), por fundamentales:** una empresa crece reinvirtiendo, y crece más cuanto más
    le rinde lo que reinvierte. Así no lo elige nadie a mano.
    - Resultado operativo después de impuestos (NOPAT) = resultado operativo × (1 − tasa efectiva de impuestos de los 12 meses).
    - Reinversión = capex − amortizaciones + variación del capital de trabajo. La variación del capital de trabajo sale
      del estado de flujo de caja de la SEC (aumento de cuentas a cobrar + aumento de inventarios − aumento de cuentas a
      pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta alguno: la reinversión va sin capital de trabajo y con una alerta.
-   - Capital invertido = deuda + patrimonio − caja (último balance presentado; mismas recetas que el EV).
+   - Capital invertido = deuda + arrendamientos operativos (corrientes y no corrientes) + patrimonio − caja (mismas
+     recetas que el EV). **Arrendamientos [DECIDIDA 2026-12-18]**, como el curso; si la empresa no los informa, va sin ellos.
    - Rentabilidad sobre el capital (ROIC) = NOPAT / capital invertido.
-   - **g₁ = (reinversión / NOPAT) × ROIC, acotado a [0 %, 30 %]**. Si se acota, alerta ("crecimiento recortado al tope/piso").
+   - **Mediana de 5 años [DECIDIDA 2026-12-18]:** la tasa de reinversión salta mucho de un año a otro (Microsoft:
+     35 %, 49 %, 72 % en 2024-2026). Se calcula (reinversión / NOPAT) × ROIC para cada uno de los **últimos 5 ejercicios
+     anuales presentados** y se toma la mediana; hacen falta al menos 3 válidos (si no, sin valor). Decidido después de
+     mirar los datos de Microsoft (con un solo año daba 21 %; con la mediana, ~15 %, cerca del 12-18 % del curso).
+   - **g₁ = esa mediana, acotada a [0 %, 30 %]**. Si se acota, alerta ("crecimiento recortado al tope/piso").
    - Supuesto que hay que tener presente: que la rentabilidad de hoy se mantiene 10 años (optimista en un negocio en
      declive, pesimista en uno que recién arranca). Con el tope de 30 %, el flujo puede multiplicarse por ~13,8 en 10 años.
 5. **Crecimiento perpetuo desde el año 11 (g_T): 2,5 % fijo.** Exige r > g_T; si no, sin valor (motivo).
@@ -133,11 +146,14 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
 10. **Formato** (acción completa y "Ver detalle"), por ejemplo:
     `Valor intrínseco: US$ 123 (margen +18 %) · con 3 pts menos de crecimiento: US$ 98`
     `Crecimiento 10 años: 12 % (reinversión 40 % × ROIC 30 %) · tasa 7,2 %`
-11. **Datos:** se agregan los conceptos de pagos en acciones, capital de trabajo, patrimonio y tasa de impuestos a las
+11. **Datos (Microsoft verificado 2026-12-18):** ventas, EBIT e impuestos de la SEC coinciden con el curso. Se agregan los conceptos de pagos en acciones, capital de trabajo, arrendamientos operativos y tasa de impuestos a las
     equivalencias de §4. Microsoft no informa las amortizaciones con los nombres actuales (usa `Depreciation`): se suma
     como alternativa (hoy su EBITDA da vacío, sin efecto porque su múltiplo es P/E).
 12. **[A CONFIRMAR]** Tasa de impuestos fuera de [0 %, 45 %] (ya es alerta de §8): se usa 21 % (tasa federal de
     EE.UU.) como parámetro, para que un cargo único no deforme el NOPAT. Alternativa: sin valor.
+
+13. **[PROPUESTA 2026-12-18] Informe con tablas, solo a pedido** (no diario): ver §6.7. En Telegram queda una línea por
+    acción (precio, valor, margen y sensibilidad); las tablas de 10 años van en el informe.
 
 **Fuera de esta sección:** ningún dato sale de una IA. Ver §3.3 (uso de Groq para indicios de texto).
 
@@ -350,6 +366,26 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
        todo zod. **Sin verificar** que entre en los 10 ms de CPU del plan gratuito: medir en la semana en sombra; si no
        entra, pasar esos esquemas a `zod/mini`.
 
+7. **[PROPUESTA 2026-12-18] Informe con tablas, solo a pedido (§3.4.13).** Nada se genera a diario: una plantilla fija
+   y los datos se calculan solo cuando se piden.
+   - **Plantilla:** una sola página HTML en el repo, servida por el Worker en `/informe` (texto fijo, sin cálculo: no
+     pesa en los 10 ms de CPU). Cambia solo cuando cambia el código. Al abrirse lee los datos del informe y arma las tablas.
+   - **Pedido:** comando `/informe MSFT` en Telegram → el Worker (mismo control de chat y `secret_token` que el botón)
+     lanza el workflow `informe` con la API de GitHub (secreto nuevo en el Worker: un token de grano fino con permiso solo
+     de Actions en este repo) → el workflow baja la SEC y el precio, calcula y guarda `informes/<TICKER>.json` en la rama
+     `estado` → manda por Telegram el enlace. Demora estimada: 1-2 minutos. Respaldo: "Run workflow" en GitHub con el ticker.
+   - **Privacidad:** los pedidos son públicos (registros de Actions y commits). Para no delatar qué acción interesa
+     (puede ser de la cartera): el ticker viaja cifrado con `STATE_KEY` y cada pedido regenera los informes de **toda**
+     la lista.
+   - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
+     años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
+     el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
+     expansión, capital de trabajo), "¿dónde fue el flujo libre?" (capex de expansión, adquisiciones, recompras, deuda
+     neta, dividendos, en % del flujo libre) y el DCF (10 años proyectados, valor terminal, descuento). Cada informe
+     muestra su fecha.
+   - **[ABIERTA]** ¿Solo acciones de la lista o cualquier ticker de la SEC? (Un ticker de fuera de la lista no delata la
+     cartera, que está dentro de la lista.)
+
 ## 7. Configuración
 
 - **Lista de seguimiento (pública, en el repo):** por acción, ticker, nombre, CIK de la SEC, múltiplo principal, acciones
@@ -419,6 +455,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.13 · §3.4: flujo libre con solo el capex de mantenimiento (como el curso de referencia; estimado = amortizaciones, a confirmar), crecimiento = mediana de 5 ejercicios de reinversión × ROIC, arrendamientos en el capital invertido. Verificado con Microsoft que ventas, EBIT e impuestos de la SEC coinciden con el curso. Propuesta §6.7: informe con tablas solo a pedido (plantilla fija servida por el Worker, workflow lanzado desde Telegram). Decisión de Bruno.
 - 2026-12-18 · v0.12 · §3.4 decidida: valor intrínseco por DCF en dos etapas (10 años a g₁ + perpetuidad a 2,5 %), flujo libre de 12 meses menos pagos en acciones, g₁ por fundamentales (reinversión con capital de trabajo × ROIC) acotado a [0 %, 30 %], sensibilidad con g₁ − 3 puntos (editable); solo contexto hasta después de la semana en sombra. A confirmar: tasa de impuestos fuera de rango. §3.3: propuesta de indicios de texto con Groq, nunca como fuente de cifras. Decisión de Bruno.
 - 2026-12-18 · Las fichas guardan de qué fuente salieron los balances, el precio y la tasa (§4.1 ya lo pedía y no se cumplía); el registro de Actions cuenta los precios por fuente, sin nombrar acciones. Los secretos se leen sin espacios ni saltos de línea en los bordes (un `TELEGRAM_TOKEN` mal pegado hizo fallar la primera corrida con HTTP 404). Decisión de Bruno.
 - 2026-12-17 · release v1.0.0 · Implementado todo el plan (§11.1-11.4) salvo la semana en sombra (§11.5) y el pendiente §3.4. Decisión de Bruno.
