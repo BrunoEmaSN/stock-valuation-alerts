@@ -85,17 +85,31 @@ export const evaluationSchema = z.object({
 export interface Ficha {
   entry: Pick<WatchEntry, 'ticker' | 'name' | 'primary'>;
   evaluation: Evaluation;
+  /** de qué fuente salió cada dato (spec §4.1); ausente en fichas anteriores a v1.0.1 */
+  sources?: { facts: string; prices: string };
 }
 
 export interface Fichas {
   v: 1;
   /** día evaluado de la última corrida */
   asOf: string;
+  /** de dónde salió el bono a 10 años de la última corrida (ausente si ninguna fuente respondió) */
+  rate?: { source: string; date: string };
   stocks: Record<string, Ficha>;
 }
+
+const sourceName = z.string().min(1).max(40);
 
 export const fichasSchema = z.object({
   v: z.literal(1),
   asOf: date,
-  stocks: z.record(z.string(), z.object({ entry: z.object({ ticker: z.string(), name: z.string(), primary }), evaluation: evaluationSchema })),
+  rate: z.object({ source: sourceName, date }).optional(),
+  stocks: z.record(
+    z.string(),
+    z.object({
+      entry: z.object({ ticker: z.string(), name: z.string(), primary }),
+      evaluation: evaluationSchema,
+      sources: z.object({ facts: sourceName, prices: sourceName }).optional(),
+    }),
+  ),
 }) satisfies z.ZodType<Fichas>;

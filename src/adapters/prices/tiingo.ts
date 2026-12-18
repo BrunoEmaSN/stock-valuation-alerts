@@ -46,7 +46,7 @@ export class TiingoPrices implements PricesPort {
   async history(ticker: string, from: string, to: string): Promise<PriceSeries> {
     const url = `https://api.tiingo.com/tiingo/daily/${encodeURIComponent(ticker.toLowerCase())}/prices?startDate=${from}&endDate=${to}`;
     const raw = await getJson('tiingo', url, {
-      headers: { authorization: `Token ${this.opts.token}` },
+      headers: { authorization: `Token ${this.opts.token.trim()}` },
       timeoutMs: this.opts.timeoutMs ?? 15_000,
       ...(this.opts.fetchFn ? { fetchFn: this.opts.fetchFn } : {}),
     });

@@ -127,12 +127,14 @@ describe('runDaily', () => {
     const store = new MemoryStore();
     const notifier = new FakeNotifier();
     const out = await runDaily(deps({ store, notifier }));
-    expect(out).toEqual({ status: 'done', asOf: AS_OF, total: 3, evaluated: 3, messages: 1, configError: false });
+    expect(out).toEqual({ status: 'done', asOf: AS_OF, total: 3, evaluated: 3, messages: 1, configError: false, priceSources: { yahoo: 3 } });
     expect(notifier.sent[0]?.text).toContain('Resumen de valuación');
     expect(store.state?.public).toMatchObject({ lastProcessedDay: '2026-12-14', verdicts: { T01: 'normal', T02: 'normal', T03: 'normal' } });
     expect(store.state?.private.lastMessageDay).toBe('2026-12-14');
     expect(Object.keys(store.fichas?.stocks ?? {})).toEqual(['T01', 'T02', 'T03']);
     expect(store.fichas?.stocks.T01?.entry).toEqual({ ticker: 'T01', name: 'Empresa T01', primary: 'pe' });
+    expect(store.fichas?.stocks.T01?.sources).toEqual({ facts: 'sec', prices: 'yahoo' });
+    expect(store.fichas?.rate).toEqual({ source: 'treasury', date: AS_OF });
 
     const again = await runDaily(deps({ store, notifier, now: Date.parse('2026-12-14T11:47:00Z') }));
     expect(again).toEqual({ status: 'skipped' });
@@ -180,12 +182,13 @@ describe('runDaily', () => {
     expect(store.saves).toBe(0);
   });
 
-  it('una acción sin respuesta conserva su ficha anterior', async () => {
+  it('una acción sin respuesta conserva su ficha anterior; el registro cuenta las fuentes de precios', async () => {
     const store = new MemoryStore();
     const notifier = new FakeNotifier();
     await runDaily(deps({ store, notifier }));
     const oldFicha = store.fichas?.stocks.T02;
-    await runDaily(deps({ store, notifier, now: Date.parse('2026-12-15T11:17:00Z') }, ['T02']));
+    const out = await runDaily(deps({ store, notifier, now: Date.parse('2026-12-15T11:17:00Z') }, ['T02']));
+    expect(out).toMatchObject({ evaluated: 2, priceSources: { yahoo: 2 } });
     expect(store.fichas?.stocks.T02).toEqual(oldFicha);
     expect(store.fichas?.stocks.T01?.evaluation.asOf).toBe('2026-12-14');
     expect(store.fichas?.asOf).toBe('2026-12-14');

@@ -32,7 +32,16 @@ export interface DailyDeps {
 /** Resumen apto para los registros públicos de Actions: solo conteos, sin tickers, cifras ni categorías. */
 export type DailyOutcome =
   | { status: 'skipped' }
-  | { status: 'done'; asOf: string; total: number; evaluated: number; messages: number; configError: boolean };
+  | {
+      status: 'done';
+      asOf: string;
+      total: number;
+      evaluated: number;
+      messages: number;
+      configError: boolean;
+      /** cuántos precios dio cada fuente (para vigilar a Yahoo sin nombrar acciones) */
+      priceSources: Record<string, number>;
+    };
 
 export async function runDaily(d: DailyDeps): Promise<DailyOutcome> {
   const state = await d.store.load();
@@ -58,13 +67,24 @@ export async function runDaily(d: DailyDeps): Promise<DailyOutcome> {
   const stocks: Record<string, Ficha> = {};
   for (const e of d.list) {
     const r = evaluated?.results.find((x) => x.ticker === e.ticker);
-    if (r?.ok) stocks[e.ticker] = { entry: { ticker: e.ticker, name: e.name, primary: e.primary }, evaluation: r.evaluation };
+    const diag = evaluated?.diagnostics.find((x) => x.ticker === e.ticker);
+    if (r?.ok) {
+      stocks[e.ticker] = {
+        entry: { ticker: e.ticker, name: e.name, primary: e.primary },
+        evaluation: r.evaluation,
+        ...(diag?.facts && diag.prices ? { sources: { facts: diag.facts, prices: diag.prices } } : {}),
+      };
+    }
     else {
       const old = prev?.stocks[e.ticker];
       if (old) stocks[e.ticker] = old;
     }
   }
-  const fichas: Fichas = { v: 1, asOf: out.evaluated ? clock.asOf : (prev?.asOf ?? clock.asOf), stocks };
+  const rate = out.evaluated ? (evaluated?.riskFree ? { source: evaluated.riskFree.source, date: evaluated.riskFree.date } : undefined) : prev?.rate;
+  const fichas: Fichas = { v: 1, asOf: out.evaluated ? clock.asOf : (prev?.asOf ?? clock.asOf), ...(rate ? { rate } : {}), stocks };
+
+  const priceSources: Record<string, number> = {};
+  for (const x of evaluated?.diagnostics ?? []) if (x.prices) priceSources[x.prices] = (priceSources[x.prices] ?? 0) + 1;
 
   await d.store.save({ public: out.state.public, private: { ...out.state.private, buttonMessages } }, fichas);
   return {
@@ -74,5 +94,6 @@ export async function runDaily(d: DailyDeps): Promise<DailyOutcome> {
     evaluated: evaluated?.results.filter((r) => r.ok).length ?? 0,
     messages: out.messages.length,
     configError: !plan.ok,
+    priceSources,
   };
 }

@@ -61,14 +61,16 @@ export interface SecOpts {
 /** SEC EDGAR `companyfacts` (oficial, sin clave). Pide < 10 pedidos por segundo: el que llama va de a uno. */
 export class SecFundamentals implements FundamentalsPort {
   readonly name = 'sec';
+  private readonly userAgent: string;
   constructor(private readonly opts: SecOpts) {
-    if (!opts.userAgent.trim()) throw new ProviderError('sec', 'unsupported', 'falta SEC_USER_AGENT ("Nombre email")');
+    this.userAgent = opts.userAgent.trim();
+    if (!this.userAgent) throw new ProviderError('sec', 'unsupported', 'falta SEC_USER_AGENT ("Nombre email")');
   }
 
   async companyFacts(cik: string): Promise<FactsByTag> {
     const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${padCik(cik)}.json`;
     const raw = await getJson('sec', url, {
-      headers: { 'user-agent': this.opts.userAgent },
+      headers: { 'user-agent': this.userAgent },
       timeoutMs: this.opts.timeoutMs ?? 30_000,
       ...(this.opts.fetchFn ? { fetchFn: this.opts.fetchFn } : {}),
     });

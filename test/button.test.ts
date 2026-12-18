@@ -56,8 +56,11 @@ function deps(n: Recorder, over: Partial<ButtonDeps> = {}): ButtonDeps {
 }
 
 describe('botón "Ver detalle"', () => {
-  it('las fichas que escribe el workflow pasan la validación del Worker', () => {
+  it('las fichas que escribe el workflow pasan la validación del Worker (con y sin fuentes)', () => {
     expect(fichasSchema.parse(JSON.parse(JSON.stringify(FICHAS)))).toEqual(FICHAS);
+    const withSources: Fichas = { ...FICHAS, rate: { source: 'treasury', date: AS_OF }, stocks: { T16: { ...FICHAS.stocks.T16!, sources: { facts: 'sec', prices: 'tiingo' } } } };
+    expect(fichasSchema.parse(JSON.parse(JSON.stringify(withSources)))).toEqual(withSources);
+    expect(() => fichasSchema.parse({ ...withSources, rate: { source: '', date: AS_OF } })).toThrow();
   });
 
   it('muestra el detalle con la fecha de los números', async () => {
