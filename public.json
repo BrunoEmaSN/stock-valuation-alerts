@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "lastProcessedDay": "2026-12-18",
+  "verdicts": {
+    "NVDA": "barata",
+    "AAPL": "cara",
+    "MSFT": "barata"
+  },
+  "failures": {
+    "count": 0,
+    "alerted": false
+  }
+}

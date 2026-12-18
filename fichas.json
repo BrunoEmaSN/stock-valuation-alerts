@@ -1,0 +1,134 @@
+{
+  "v": 1,
+  "asOf": "2026-12-17",
+  "stocks": {
+    "NVDA": {
+      "entry": {
+        "ticker": "NVDA",
+        "name": "NVIDIA Corporation",
+        "primary": "pe"
+      },
+      "evaluation": {
+        "ticker": "NVDA",
+        "asOf": "2026-12-17",
+        "configVersion": "val1-4dfe6d2c",
+        "primary": "pe",
+        "history": {
+          "window": 120,
+          "valid": 120,
+          "excluded": {
+            "no_price": 0,
+            "no_facts": 0,
+            "non_positive": 0,
+            "missing_balance": 0
+          },
+          "median": 52.24878777693117
+        },
+        "today": {
+          "priceDate": "2026-12-17",
+          "price": 137.77,
+          "marketCap": 3306480000000.0005,
+          "ev": 3309762000000.0005,
+          "pe": 14.613824102679699,
+          "evEbitda": 13.60474350542585,
+          "fcfYield": 0.0449792528610486,
+          "pb": 12.399330998327498,
+          "basis": "ttm",
+          "periodEnd": "2026-10-25"
+        },
+        "flags": [
+          {
+            "kind": "ocf_jump",
+            "change": 0.6027399397712556
+          }
+        ],
+        "impliedGrowth": 0.033417646372731216,
+        "verdict": "barata",
+        "percentile": 0,
+        "current": 14.613824102679699
+      }
+    },
+    "AAPL": {
+      "entry": {
+        "ticker": "AAPL",
+        "name": "Apple Inc.",
+        "primary": "pe"
+      },
+      "evaluation": {
+        "ticker": "AAPL",
+        "asOf": "2026-12-17",
+        "configVersion": "val1-4dfe6d2c",
+        "primary": "pe",
+        "history": {
+          "window": 120,
+          "valid": 120,
+          "excluded": {
+            "no_price": 0,
+            "no_facts": 0,
+            "non_positive": 0,
+            "missing_balance": 0
+          },
+          "median": 27.647090504510498
+        },
+        "today": {
+          "priceDate": "2026-12-17",
+          "price": 328.73,
+          "marketCap": 4777164188860,
+          "ev": 4800553188860,
+          "pe": 36.14272130781161,
+          "evEbitda": 27.99384899560314,
+          "fcfYield": 0.028480494833581962,
+          "pb": 42.61786363876424,
+          "basis": "ttm",
+          "periodEnd": "2026-09-26"
+        },
+        "flags": [],
+        "impliedGrowth": 0.04999560557999518,
+        "verdict": "cara",
+        "percentile": 0.8833333333333333,
+        "current": 36.14272130781161
+      }
+    },
+    "MSFT": {
+      "entry": {
+        "ticker": "MSFT",
+        "name": "Microsoft Corporation",
+        "primary": "pe"
+      },
+      "evaluation": {
+        "ticker": "MSFT",
+        "asOf": "2026-12-17",
+        "configVersion": "val1-4dfe6d2c",
+        "primary": "pe",
+        "history": {
+          "window": 120,
+          "valid": 120,
+          "excluded": {
+            "no_price": 0,
+            "no_facts": 0,
+            "non_positive": 0,
+            "missing_balance": 0
+          },
+          "median": 32.53223108003233
+        },
+        "today": {
+          "priceDate": "2026-12-17",
+          "price": 439.2,
+          "marketCap": 3261584647238.4,
+          "ev": 3232556647238.4,
+          "pe": 22.86729145303896,
+          "evEbitda": null,
+          "fcfYield": 0.0183827821395854,
+          "pb": 6.932034556700084,
+          "basis": "ttm",
+          "periodEnd": "2026-09-30"
+        },
+        "flags": [],
+        "impliedGrowth": 0.06040677330695748,
+        "verdict": "barata",
+        "percentile": 0.008333333333333333,
+        "current": 22.86729145303896
+      }
+    }
+  }
+}
