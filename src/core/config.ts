@@ -13,3 +13,76 @@ export function configVersion(prefix: string, cfg: unknown): string {
   }
   return `${prefix}-${(h >>> 0).toString(16).padStart(8, '0')}`;
 }
+
+/** Parámetros de la valuación (spec §3.1 y §8). Hipótesis fijadas antes de mirar resultados. */
+export interface ValuationConfig {
+  /** largo de la historia: fines de mes hacia atrás (10 años) */
+  historyMonths: number;
+  /** percentil (fracción) igual o por debajo del cual la acción está "barata" */
+  cheapPercentile: number;
+  /** percentil (fracción) igual o por encima del cual la acción está "cara" */
+  expensivePercentile: number;
+  /** banda de histéresis (fracción): para salir de "barata"/"cara" hay que cruzar el umbral más esta banda */
+  hysteresis: number;
+  /** meses válidos mínimos para opinar */
+  minValidMonths: number;
+  /** fracción máxima de meses de la ventana que pueden quedar fuera */
+  maxExcludedFraction: number;
+  /** días máximos entre una fecha y el último cierre disponible (fines de semana y feriados) */
+  maxPriceGapDays: number;
+  periods: {
+    /** duración (días) de un período anual */
+    annualMinDays: number;
+    annualMaxDays: number;
+    /** duración (días) de un acumulado del año (6 o 9 meses; también 3) */
+    ytdMinDays: number;
+    ytdMaxDays: number;
+    /** tolerancia (días) al emparejar fechas de períodos */
+    matchToleranceDays: number;
+    /** ventana (días) para buscar las acciones en circulación de ~1 año antes */
+    yearBeforeAfterDays: number;
+    yearBeforeBeforeDays: number;
+  };
+  flags: {
+    /** tasa de impuesto aceptable [min, max]; afuera = posibles cargos o beneficios únicos */
+    taxRateMin: number;
+    taxRateMax: number;
+    /** cambio relativo del flujo operativo anual que dispara la alerta */
+    ocfJump: number;
+    /** cambio relativo de las acciones en un año que dispara la alerta */
+    sharesJump: number;
+    /** días desde el fin del último período informado para considerar los datos viejos */
+    staleDaysTtm: number;
+    staleDaysAnnual: number;
+  };
+}
+
+export const VALUATION_CONFIG: ValuationConfig = {
+  historyMonths: 120,
+  cheapPercentile: 0.25,
+  expensivePercentile: 0.75,
+  hysteresis: 0.05,
+  minValidMonths: 60,
+  maxExcludedFraction: 0.2,
+  maxPriceGapDays: 7,
+  periods: {
+    annualMinDays: 340,
+    annualMaxDays: 380,
+    ytdMinDays: 80,
+    ytdMaxDays: 300,
+    matchToleranceDays: 15,
+    yearBeforeAfterDays: 45,
+    yearBeforeBeforeDays: 120,
+  },
+  flags: {
+    taxRateMin: 0,
+    taxRateMax: 0.45,
+    ocfJump: 0.5,
+    sharesJump: 0.05,
+    staleDaysTtm: 140,
+    staleDaysAnnual: 480,
+  },
+};
+
+export const VALUATION_CONFIG_PREFIX = 'val1';
+export const VALUATION_CONFIG_VERSION = configVersion(VALUATION_CONFIG_PREFIX, VALUATION_CONFIG);
