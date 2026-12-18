@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.17 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.18 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -398,6 +398,19 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      expansión, capital de trabajo), "¿dónde fue el flujo libre?" (capex de expansión, adquisiciones, recompras, deuda
      neta, dividendos, en % del flujo libre) y el DCF (10 años proyectados, valor terminal, descuento). Cada informe
      muestra su fecha.
+   - **Cómo se arman las tablas [2026-12-18, implementado en `src/core/valuation/tables.ts`]:** últimos 10 ejercicios
+     anuales presentados (las variaciones del primero usan uno más, que no se muestra; solo contra el ejercicio
+     inmediatamente anterior). Mismas cuentas que el valor intrínseco (flujo libre, capex de mantenimiento, ROIC,
+     reinversión), así que nunca se contradicen. Un dato que la SEC no trae se muestra "—", nunca 0.
+     - Beneficio por acción = ganancia neta / acciones diluidas (calculado: la SEC lo da en USD/acción, que no se lee).
+     - Deuda neta amortizada = deuda del año anterior − deuda del año (balance), para no sumar dos veces los conceptos
+       de emisión y pago, que cada empresa informa distinto.
+     - El total de "¿dónde fue?" suma lo que hay. Microsoft informa las adquisiciones con un concepto propio (no
+       estándar): quedan en "—" y su total sale bajo.
+     - Las medianas de la tabla son de 10 años; el crecimiento del valor intrínseco usa 5 (el informe lo aclara).
+     - Verificado con Microsoft contra el curso: ventas, EBIT, impuestos, recompras, dividendos y flujo libre 2026
+       (136,2 frente a 137,5) coinciden; el EBITDA sale algo más bajo (Microsoft solo informa `Depreciation` en el
+       estándar) y el ROIC de 2018-2021 más alto (otra definición del capital invertido).
    - **Cualquier ticker de la SEC [DECIDIDA 2026-12-18]**, no solo los de la lista (sirve para explorar antes de
      agregar). El CIK sale del listado público de la SEC (`company_tickers.json`); para uno de fuera de la lista se usan
      los valores por defecto (P/E, 1 acción por unidad, prima por defecto) y el informe lo dice.
@@ -471,6 +484,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.18 · §6.7: tablas de 10 ejercicios implementadas en el núcleo (resultados, ROIC, flujo libre, asignación) y DCF año por año; verificadas con Microsoft contra el curso.
 - 2026-12-18 · v0.17 · El crecimiento implícito sale de los mensajes (redundante con el valor intrínseco; se sigue guardando en la ficha). Decisión de Bruno.
 - 2026-12-18 · v0.16 · §3.4 integrada a la evaluación (campo `intrinsic`, no cambia la categoría), a las fichas (validadas con zod) y a los mensajes (dos líneas por acción completa; margen en la línea compacta; alertas del cálculo solo en el informe).
 - 2026-12-18 · v0.15 · Núcleo de §3.4 implementado (`src/core/valuation/intrinsic.ts`, sin integrar todavía a la evaluación ni a los mensajes). Precisión: inventarios opcionales en el capital de trabajo (empresas sin inventario); signos de IFRS. Primera mirada con datos reales (parámetros sin tocar): Apple da crecimiento 0 % (casi no reinvierte: devuelve el flujo con recompras), Microsoft ~14,6 %, NVIDIA ~15,3 %.

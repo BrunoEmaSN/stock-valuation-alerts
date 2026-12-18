@@ -212,6 +212,23 @@ export const TAGS = {
   /** pagos en acciones (el flujo operativo los suma de vuelta) */
   sbc: ['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense', 'AdjustmentsForSharebasedPayments'],
   sharesOutstanding: 'EntityCommonStockSharesOutstanding',
+  // --- solo para las tablas del informe (spec §6.7) ---
+  revenue: [
+    'RevenueFromContractWithCustomerExcludingAssessedTax',
+    'Revenues',
+    'SalesRevenueNet',
+    'RevenueFromContractWithCustomerIncludingAssessedTax',
+    'Revenue',
+  ],
+  interestExpense: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'FinanceCosts'],
+  dilutedShares: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'AdjustedWeightedAverageShares'],
+  buybacks: ['PaymentsForRepurchaseOfCommonStock', 'PaymentsToAcquireOrRedeemEntitysShares'],
+  dividends: ['PaymentsOfDividends', 'PaymentsOfDividendsCommonStock', 'DividendsPaidClassifiedAsFinancingActivities', 'DividendsPaid'],
+  acquisitions: [
+    'PaymentsToAcquireBusinessesNetOfCashAcquired',
+    'PaymentsToAcquireBusinessesGross',
+    'CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities',
+  ],
 } as const;
 
 /**

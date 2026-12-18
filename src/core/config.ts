@@ -155,3 +155,11 @@ export const ALERTS_CONFIG: AlertsConfig = {
   buttonTtlHours: 5,
   buttonStateKeepHours: 48,
 };
+
+/** Parámetros del informe con tablas (spec §6.7). Solo presentación: no cambian ningún cálculo. */
+export interface ReportConfig {
+  /** ejercicios anuales que muestran las tablas */
+  years: number;
+}
+
+export const REPORT_CONFIG: ReportConfig = { years: 10 };

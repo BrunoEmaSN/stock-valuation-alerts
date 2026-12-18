@@ -84,20 +84,45 @@ export interface IntrinsicInput {
  * Exige r > g_T (si no, la perpetuidad no converge).
  */
 export function dcfValue(fcf0: number, growth: number, rate: number, terminal: number, years: number): number {
+  return dcfSchedule(fcf0, growth, rate, terminal, years).equityValue;
+}
+
+/** Un año proyectado del DCF. */
+export interface DcfRow {
+  year: number;
+  fcf: number;
+  /** 1 / (1+r)ᵗ */
+  discountFactor: number;
+  presentValue: number;
+}
+
+export interface DcfSchedule {
+  rows: DcfRow[];
+  /** valor terminal en el año N: F_N·(1+g_T)/(r − g_T) */
+  terminalValue: number;
+  terminalPresentValue: number;
+  equityValue: number;
+}
+
+/** El DCF año por año (para el informe); `dcfValue` es su total, así que la tabla y el valor nunca difieren. */
+export function dcfSchedule(fcf0: number, growth: number, rate: number, terminal: number, years: number): DcfSchedule {
   if (!(rate > terminal)) throw new Error(`DCF: la tasa (${rate}) tiene que ser mayor que el crecimiento perpetuo (${terminal})`);
-  let pv = 0;
+  const rows: DcfRow[] = [];
   let f = fcf0;
   for (let t = 1; t <= years; t++) {
     f *= 1 + growth;
-    pv += f / (1 + rate) ** t;
+    const discountFactor = 1 / (1 + rate) ** t;
+    rows.push({ year: t, fcf: f, discountFactor, presentValue: f * discountFactor });
   }
-  return pv + (f * (1 + terminal)) / (rate - terminal) / (1 + rate) ** years;
+  const terminalValue = (f * (1 + terminal)) / (rate - terminal);
+  const terminalPresentValue = terminalValue / (1 + rate) ** years;
+  return { rows, terminalValue, terminalPresentValue, equityValue: rows.reduce((a, r) => a + r.presentValue, 0) + terminalPresentValue };
 }
 
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
 /** Primer concepto (con su signo) que tenga el valor anual a ese cierre. */
-function signedAnnual(known: FactsByTag, tags: readonly SignedTag[], end: string, p: ValuationConfig['periods']): number | undefined {
+export function signedAnnual(known: FactsByTag, tags: readonly SignedTag[], end: string, p: ValuationConfig['periods']): number | undefined {
   for (const t of tags) {
     const v = annualOn(known, [t.tag], end, p);
     if (v !== undefined) return t.sign * v;
@@ -106,7 +131,7 @@ function signedAnnual(known: FactsByTag, tags: readonly SignedTag[], end: string
 }
 
 /** Tasa efectiva de un ejercicio, o la de respaldo si no hay datos o sale del rango aceptable (spec §3.4.12). */
-function taxRate(known: FactsByTag, end: string, cfg: ValuationConfig): { rate: number; fallback: boolean } {
+export function taxRate(known: FactsByTag, end: string, cfg: ValuationConfig): { rate: number; fallback: boolean } {
   const p = cfg.periods;
   const pretax = annualOn(known, TAGS.pretax, end, p);
   const tax = annualOn(known, TAGS.incomeTax, end, p);
@@ -121,7 +146,7 @@ function taxRate(known: FactsByTag, end: string, cfg: ValuationConfig): { rate: 
  * Crecimiento de un ejercicio por fundamentales: (reinversión / NOPAT) × ROIC. Fuera si falta un dato o si el NOPAT o
  * el capital invertido son ≤ 0 (la rentabilidad no tiene sentido).
  */
-function growthYear(known: FactsByTag, end: string, cfg: ValuationConfig): { year?: GrowthYear; noWc: boolean; taxFallback: boolean } {
+export function growthYear(known: FactsByTag, end: string, cfg: ValuationConfig): { year?: GrowthYear; noWc: boolean; taxFallback: boolean } {
   const p = cfg.periods;
   const oi = annualOn(known, TAGS.operatingIncome, end, p);
   const capex = annualOn(known, TAGS.capex, end, p);
