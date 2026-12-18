@@ -10,8 +10,11 @@ import type { WatchEntry } from './valuation/point';
 import { financialTables, type FinancialTables } from './valuation/tables';
 
 export interface Informe {
-  /** 2: agrega gestión del capital y medianas de la asignación del flujo libre (los v1 ya no se leen: se piden de nuevo) */
-  v: 2;
+  /**
+   * 2: gestión del capital y medianas de la asignación; 3: capital invertido según `deducts` y reinversión con
+   * adquisiciones. Los anteriores no se leen: se piden de nuevo.
+   */
+  v: 3;
   ticker: string;
   name: string;
   cik: string;
@@ -54,7 +57,7 @@ export function buildInforme(input: InformeInput, cfg: ValuationConfig, report: 
   const iv = evaluation?.intrinsic;
   const ic = cfg.intrinsic;
   return {
-    v: 2,
+    v: 3,
     ticker: entry.ticker,
     name: entry.name,
     cik: entry.cik,

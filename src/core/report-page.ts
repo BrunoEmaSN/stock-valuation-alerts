@@ -143,14 +143,14 @@ export function informePage(inf: Informe): string {
   const returns =
     table(`Capital invertido (${s.label})`, ys, [
       { name: 'NOPAT (EBIT × (1 − t))', cell: (r) => m(r.returns.nopat) + (r.returns.taxFallback ? '*' : '') },
-      { name: '− Caja e inversiones', cell: (r) => m(r.returns.cash) },
+      { name: inf.tables.deducts === 'cash' ? '− Caja e inversiones' : '− Valores negociables', cell: (r) => m(r.returns.deduction) },
       { name: '+ Deuda', cell: (r) => m(r.returns.debt) },
       { name: '+ Arrendamientos', cell: (r) => m(r.returns.leases) },
       { name: '+ Patrimonio', cell: (r) => m(r.returns.equity) },
       { name: 'Capital invertido', cell: (r) => m(r.returns.investedCapital) },
       { name: 'ROE', cell: (r) => pctCell(r.returns.roe) },
       { name: 'ROIC', cell: (r) => pctCell(r.returns.roic) },
-      { name: 'Tasa de reinversión', cell: (r) => pctCell(r.returns.reinvestmentRate) },
+      { name: inf.tables.reinvestmentIncludesAcquisitions ? 'Tasa de reinversión (con adquisiciones)' : 'Tasa de reinversión', cell: (r) => pctCell(r.returns.reinvestmentRate) },
       { name: 'Reinversión × ROIC', cell: (r) => pctCell(r.returns.growth), sub: true },
     ]) +
     `<p class="muted">Medianas de 10 años: ROE ${esc(pctCell(md.roe))} · ROIC ${esc(pctCell(md.roic))} · reinversión ${esc(pctCell(md.reinvestmentRate))} · reinversión × ROIC ${esc(pctCell(md.growth))}.` +

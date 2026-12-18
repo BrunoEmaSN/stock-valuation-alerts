@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPORT_CONFIG, VALUATION_CONFIG as CFG } from '../src/core/config';
+import { REPORT_CONFIG, VALUATION_CONFIG, type ValuationConfig } from '../src/core/config';
 import { addDays } from '../src/core/dates';
 import { knownBefore, type Fact } from '../src/core/valuation/facts';
 import { dcfSchedule, dcfValue, intrinsicValue } from '../src/core/valuation/intrinsic';
@@ -7,6 +7,11 @@ import { financialTables, type FinancialTables } from '../src/core/valuation/tab
 import { asFacts, makeFacts, type CompanySpec } from './valuation.fixtures';
 
 const TODAY = '2026-12-15';
+/**
+ * Estos tests fijan la mecánica con el capital invertido que resta la caja y la reinversión sin adquisiciones (la
+ * definición anterior, que sigue siendo una opción). El modo del curso (el de VALUATION_CONFIG) se prueba aparte.
+ */
+const CFG: ValuationConfig = { ...VALUATION_CONFIG, intrinsic: { ...VALUATION_CONFIG.intrinsic, reinvestmentIncludesAcquisitions: false, investedCapitalDeducts: 'cash' } };
 
 /**
  * Empresa sintética (la misma del valor intrínseco) con lo que piden las tablas: ventas 1000 creciendo 10 % por año
@@ -224,5 +229,38 @@ describe('DCF año por año', () => {
     expect(s.terminalPresentValue).toBeCloseTo(s.terminalValue / 1.075 ** 10, 6);
     expect(s.equityValue).toBe(dcfValue(90, 0.05, 0.075, 0.025, 10));
     expect(s.equityValue).toBeCloseTo(s.rows.reduce((a, r) => a + r.presentValue, 0) + s.terminalPresentValue, 9);
+  });
+});
+
+describe('tablas en el modo del curso (§3.4.4)', () => {
+  const course = (spec: Partial<CompanySpec> = {}) => financialTables(knownBefore(asFacts(makeFacts({ ...base, ...spec })), TODAY), VALUATION_CONFIG, REPORT_CONFIG);
+
+  it('el capital invertido resta los valores negociables (no la caja) y coincide con el del valor intrínseco', () => {
+    const spec = { extraInstants: { ...base.extraInstants, MarketableSecuritiesCurrent: () => 30 } };
+    const t = course(spec);
+    expect(t.deducts).toBe('marketable_securities');
+    expect(t.reinvestmentIncludesAcquisitions).toBe(true);
+    const r = last(t).returns;
+    // deuda 180 + arrendamientos 50 + patrimonio 500 − 30
+    expect(r.deduction).toBe(30);
+    expect(r.investedCapital).toBe(700);
+    // la caja e inversiones (caja 50 + valores negociables 30) sigue siendo la de la deuda neta
+    expect(r.cash).toBe(80);
+    expect(last(t).management.netDebt).toBe(100);
+    const iv = intrinsicValue({ known: knownBefore(asFacts(makeFacts({ ...base, ...spec })), TODAY), price: 150, marketCap: 1500, riskFree: 0.045, riskPremium: 0.03 }, VALUATION_CONFIG);
+    if (!iv.ok) throw new Error('sin valor');
+    for (const y of iv.value.years) {
+      const row = t.years.find((x) => x.end === y.end)!;
+      expect(row.returns.investedCapital).toBeCloseTo(y.investedCapital, 9);
+      expect(row.returns.reinvestmentRate).toBeCloseTo(y.reinvestmentRate, 12);
+    }
+    // con adquisiciones 9 por año: reinversión = 50 − 20 + 4 + 9 = 43
+    expect(last(t).returns.reinvestmentRate).toBeCloseTo(43 / (150 * 0.79), 12);
+  });
+
+  it('modo anterior: resta la caja', () => {
+    const t = tables();
+    expect(t.deducts).toBe('cash');
+    expect(last(t).returns.deduction).toBe(50);
   });
 });

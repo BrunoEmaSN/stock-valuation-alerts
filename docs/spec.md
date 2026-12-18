@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.21 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.22 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -125,13 +125,22 @@ Los números son hipótesis y viven en `src/core/config.ts` (editables; cada res
 4. **Crecimiento de los años 1 a 10 (g₁), por fundamentales:** una empresa crece reinvirtiendo, y crece más cuanto más
    le rinde lo que reinvierte. Así no lo elige nadie a mano.
    - Resultado operativo después de impuestos (NOPAT) = resultado operativo × (1 − tasa efectiva de impuestos de los 12 meses).
-   - Reinversión = capex − amortizaciones + variación del capital de trabajo. La variación del capital de trabajo sale
+   - Reinversión = capex − amortizaciones + variación del capital de trabajo **+ adquisiciones [DECIDIDA 2026-12-18,
+     como el curso]**: una empresa que crece comprando otras (Amazon, Constellation) también reinvierte, y sin ellas se le
+     estima menos crecimiento. Se divide por el NOPAT (no por el flujo libre como el curso) para que reinversión × ROIC
+     siga siendo el crecimiento. Las adquisiciones son irregulares; la mediana de 5 años lo suaviza. Si un ejercicio no
+     las informa en el concepto estándar (no compró nada, o usa uno propio como Microsoft y Amazon), van como 0 con una
+     alerta que dice en cuántos. Parámetro `intrinsic.reinvestmentIncludesAcquisitions` (true). La variación del capital de trabajo sale
      del estado de flujo de caja de la SEC (aumento de cuentas a cobrar + aumento de inventarios − aumento de cuentas a
      pagar; ya verificado que NVDA, AAPL y MSFT los informan). Si falta cobrar o pagar: la reinversión va sin capital de
      trabajo y con una alerta. Inventarios es opcional (hay empresas sin inventario). En IFRS cobrar e inventarios vienen
      como "disminución (aumento)": se les da vuelta el signo.
-   - Capital invertido = deuda + arrendamientos operativos (corrientes y no corrientes) + patrimonio − caja (mismas
-     recetas que el EV). **Arrendamientos [DECIDIDA 2026-12-18]**, como el curso; si la empresa no los informa, va sin ellos.
+   - Capital invertido = deuda + arrendamientos operativos (corrientes y no corrientes) + patrimonio − **valores
+     negociables corrientes [DECIDIDA 2026-12-18, como el curso]** (MarketableSecuritiesCurrent, ShortTermInvestments,
+     …; si no informa, 0). La caja queda adentro, como capital del negocio; los valores negociables no corrientes,
+     también (el curso no los resta). Verificado con Amazon: 6.647 en 2016, igual que el curso. Antes restaba caja e
+     inversiones (como el EV); sigue disponible con el parámetro `intrinsic.investedCapitalDeducts` ('cash').
+     **Arrendamientos [DECIDIDA 2026-12-18]**, como el curso; si la empresa no los informa, va sin ellos.
    - Rentabilidad sobre el capital (ROIC) = NOPAT / capital invertido.
    - **Mediana de 5 años [DECIDIDA 2026-12-18]:** la tasa de reinversión salta mucho de un año a otro (Microsoft:
      35 %, 49 %, 72 % en 2024-2026). Se calcula (reinversión / NOPAT) × ROIC para cada uno de los **últimos 5 ejercicios
@@ -429,9 +438,8 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
        trae (solo publica las taxonomías estándar). Si ningún año tiene el dato, la página lo avisa (el total puede
        quedar corto). Leerlo exigiría bajar el XBRL completo de cada 10-K: fuera por ahora.
      - El informe pasa a `v: 2`; los guardados como `v: 1` no se leen (la página dice que se pida de nuevo).
-     - Pendiente de decidir (§3.4): si el crecimiento suma las adquisiciones a la reinversión, como la "tasa de
-       reinversión" del curso ((capex de expansión + adquisiciones) / flujo libre), y si el capital invertido resta la
-       caja o solo los valores negociables (el curso resta solo estos). Decidir antes de mirar cómo cambian los valores.
+     - Decidido 2026-12-18 (§3.4.4, v0.22): el crecimiento suma las adquisiciones y el capital invertido resta solo los
+       valores negociables, como el curso. Las tablas usan las mismas cuentas (informe `v: 3`).
    - **Contenido:** arriba, solo precio, valor intrínseco, margen y sensibilidad. Debajo, plegadas, las tablas de 10
      años de la SEC: resultados (ventas, EBITDA, EBIT, márgenes, beneficio por acción, acciones diluidas), retorno sobre
      el capital invertido (ROIC, tasa de reinversión, medianas), flujo de caja libre (capex de mantenimiento y de
@@ -524,6 +532,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-18 · v0.22 · §3.4.4 como el curso: reinversión con adquisiciones (0 + alerta si no se informan) y capital invertido que resta solo los valores negociables corrientes; los dos como parámetros. Decidido por Bruno antes de mirar los valores. Informe v3.
 - 2026-12-18 · v0.21 · Informe: mediana en "¿Dónde fue el flujo libre?" y sección "Gestión del capital" (deuda neta, deuda neta / EBITDA, cobertura de intereses, pagos en acciones / ganancia, dilución), sin umbrales. Aviso cuando las adquisiciones no vienen en formato estándar. Informe v2. Quedan abiertas: adquisiciones en el crecimiento y definición de capital invertido.
 - 2026-12-18 · v0.20 · §6.7 completa: página del informe armada en el Worker (sin JavaScript, CSP estricta, enlace fijado al commit), comando `/informe` que lanza el workflow con el ticker cifrado, aviso con el enlace al terminar. CPU en frío sin verificar en Cloudflare.
 - 2026-12-18 · v0.19 · §6.7: workflow `informe` y `npm run informe` (pedido cifrado con relleno, toda la lista por pedido, ticker de fuera de la lista por el listado de la SEC); el diario reintenta la subida a `estado` con rebase.

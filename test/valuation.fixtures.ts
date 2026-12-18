@@ -66,6 +66,8 @@ export function makeFacts(s: CompanySpec): Record<string, Fact[]> {
     for (const [tag, fn] of flows) {
       if (!fn) continue;
       const v = fn(y);
+      // NaN = ese año no se informa el concepto
+      if (Number.isNaN(v)) continue;
       push(tag, { start: `${y}-01-01`, end: yearEnd, val: v, form: annualForm, filed: filedA });
       // comparativo en el anual siguiente (mismo valor, presentado después)
       push(tag, { start: `${y}-01-01`, end: yearEnd, val: v, form: annualForm, filed: addDays(filedA, 365) });
