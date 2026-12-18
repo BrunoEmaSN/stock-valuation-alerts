@@ -57,12 +57,14 @@ export function reasonText(r: NoDataReason, primary: PrimaryMultiple): string {
   }
 }
 
-const title = (e: WatchEntry, inPortfolio: boolean): string => `${inPortfolio ? '💼 ' : ''}<b>${esc(e.ticker)}</b>`;
+type Named = Pick<WatchEntry, 'ticker' | 'name'>;
+
+const title = (e: Named, inPortfolio: boolean): string => `${inPortfolio ? '💼 ' : ''}<b>${esc(e.ticker)}</b>`;
 const change = (ev: Evaluation, previous: Verdict | undefined): string =>
   `<b>${VERDICT_LABEL[ev.verdict]}</b>${previous !== undefined && previous !== ev.verdict ? ` (antes: ${VERDICT_LABEL[previous]})` : ''}`;
 
 /** Bloque completo de una acción: categoría, precio, múltiplo frente a la mediana, percentil, crecimiento y alertas. */
-export function fullBlock(e: WatchEntry, ev: Evaluation, previous: Verdict | undefined, inPortfolio: boolean): string {
+export function fullBlock(e: Named, ev: Evaluation, previous: Verdict | undefined, inPortfolio: boolean): string {
   const lines = [`${title(e, inPortfolio)} · ${esc(e.name)} — ${change(ev, previous)}`];
   const m = MULTIPLE_LABEL[ev.primary];
   const price = ev.today ? `USD ${num(ev.today.price, 2)}` : undefined;
@@ -92,7 +94,7 @@ export const failedLine = (e: WatchEntry, inPortfolio: boolean, previous: Verdic
   `${title(e, inPortfolio)} — sin actualizar hoy (no respondieron las fuentes)${previous ? `; sigue en "${VERDICT_LABEL[previous]}"` : ''}`;
 
 /** Respuesta al botón "Ver detalle": los números de una acción y de qué cierre son (nunca dice si está en la cartera). */
-export function detailText(e: WatchEntry, ev: Evaluation): string {
+export function detailText(e: Named, ev: Evaluation): string {
   return `${fullBlock(e, ev, undefined, false)}\n\n<i>Números del cierre del ${dmy(ev.asOf)} (última corrida).</i>`;
 }
 

@@ -8,7 +8,7 @@ import type { AlertsConfig, ValuationConfig } from '../core/config';
 import type { WatchEntry } from '../core/valuation/point';
 import { planWatchlist } from '../core/watchlist';
 import type { NotifierPort } from '../ports/notify';
-import type { Ficha, Fichas } from '../adapters/state/files';
+import type { Ficha, Fichas } from '../adapters/state/schemas';
 import { evaluateAll, type Sources } from './evaluate-all';
 
 export interface StateStore {

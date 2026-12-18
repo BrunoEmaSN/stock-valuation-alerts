@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: borrador v0.10 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: borrador v0.11 (2026-12-17).** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -225,7 +225,8 @@ Si el estado se pierde, la consecuencia es benigna: llega, por única vez, un re
 `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `SEC_USER_AGENT` ("Nombre email", lo exige la SEC), `PORTFOLIO` (tickers de
 la cartera separados por coma, p. ej. `KO,YPF`) y `STATE_KEY` (clave de la parte privada del estado). Opcionales:
 `ALPHAVANTAGE_KEY`, `TIINGO_KEY`.
-En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY`.
+En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY` (y,
+opcional, `TELEGRAM_ALLOWED_USER_ID`). La URL de la rama `estado` es una variable pública en `wrangler.toml`.
 
 ## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado]**
 
@@ -286,8 +287,18 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
        los mensajes con 5 h o más que todavía tienen botones se los quita. Es el mismo cron del respaldo de §12.
      - **Respaldo al tocar:** si el cron falló y se toca un botón vencido, el Worker no muestra el detalle, responde
        "Venció (pasaron más de 5 h)" y quita los botones en ese momento. Así el vencimiento se cumple siempre.
-     - Sin verificar: si Telegram limita en el tiempo la edición de botones de un mensaje propio (para borrar mensajes
-       el límite conocido es 48 h). Se confirma en la documentación de la API al implementar.
+     - **Verificado (2026-12-17, documentación de la Bot API):** no hay límite de tiempo para editar los botones de un
+       mensaje propio del bot (el de 48 h es para borrar mensajes y para mensajes de negocios).
+   - **Implementación [2026-12-17]:**
+     - El control al tocar usa la fecha de envío que Telegram manda en el toque (`message.date`; 0 = mensaje
+       inaccesible, se trata como vencido): no necesita el estado. El cron sí: lee `private.enc` de la rama `estado` (raw
+       de GitHub) con `STATE_KEY`. Como el Worker no puede escribir el estado, un mensaje ya limpio se reintenta cada hora
+       y Telegram lo rechaza sin daño; pasadas 48 h deja de intentarse.
+     - Cron: `0 16-18 * * *` (13, 14 y 15 de Argentina, todos los días). Webhook: `npm run set-webhook`.
+     - **[A CONFIRMAR]** Si está `TELEGRAM_ALLOWED_USER_ID`, además del chat se exige ese usuario (opcional).
+     - El Worker valida con zod lo que lee de GitHub: el bundle pasó de ~1 KiB a ~790 KiB (126 KiB comprimido), casi
+       todo zod. **Sin verificar** que entre en los 10 ms de CPU del plan gratuito: medir en la semana en sombra; si no
+       entra, pasar esos esquemas a `zod/mini`.
 
 ## 7. Configuración
 
@@ -358,6 +369,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-17 · v0.11 · Worker del botón implementado (webhook con secret_token y chat, vencimiento con la fecha de envío de Telegram, cron que lee `private.enc`). Verificado en la documentación: sin límite para editar botones propios. A confirmar: filtro opcional por usuario. Sin verificar: CPU del Worker con zod.
 - 2026-12-17 · v0.10 · Workflow diario implementado (`.github/workflows/diario.yml`, `npm run daily`): archivos de la rama `estado`, guardar solo después de mandar, botones anotados 48 h. Pendiente §3.4 (valor intrínseco y margen de seguridad).
 - 2026-12-17 · v0.9 · Se mantienen el mínimo de 60 meses y el tope de 20 % (decisión de Bruno). Adaptadores implementados (SEC, Yahoo, Tiingo, Tesoro, `^TNX`); Alpha Vantage no trae desdoblamientos: propuesta de sacarla (abierta). Yahoo dio 429 desde la máquina de desarrollo. Validación parcial de Coca-Cola (EV +0,25 %). YPF: USD en XBRL solo desde ~2020.
 - 2026-12-17 · v0.8 · Decisiones de implementación del núcleo (§11.2): cifras presentadas estrictamente antes del día del precio; capitalización en base actual con lista de desdoblamientos y acciones por unidad por fecha; EV exige deuda y caja. Estado partido en público y privado cifrado (`STATE_KEY`), porque las fechas de mensajes delatarían la cartera. Mensual: primera corrida programada del mes, sin contar mensuales anteriores; un solo mensaje si coincide con novedades. Acción sin respuesta de las fuentes: conserva categoría y no avisa. Errores de configuración (incluida lista < 3). Abierta: mínimo de 60 meses frente al tope de 20 %. Decisión de Bruno.

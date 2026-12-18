@@ -5,7 +5,14 @@ compatibility_date = "2025-09-01"
 [observability]
 enabled = true
 
-# Sin crons por ahora: se agregan cuando la spec (docs/spec.md) los defina. El plan gratuito permite 5 por cuenta.
+# Cron de vencimiento de los botones "Ver detalle" (spec §6.6): cada hora entre las 13 y las 15 de Argentina
+# (16-18 UTC), todos los días. Usa 1 de los 5 crons gratuitos de la cuenta.
+[triggers]
+crons = ["0 16-18 * * *"]
+
+# Rama `estado` del repo (público): de acá el Worker lee fichas.json y private.enc. No es un secreto.
+[vars]
+STATE_BASE_URL = "https://raw.githubusercontent.com/BrunoEmaSN/stock-valuation-alerts/estado"
 
 # Estado persistente. La base ya existe en Cloudflare y conserva el nombre del proyecto anterior (D1 no se puede
 # renombrar); puede tener tablas viejas (signals, meta, valuation_*). Las migraciones nuevas van en migrations/ y se aplican con:

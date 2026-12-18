@@ -10,7 +10,8 @@
     "deploy": "wrangler deploy",
     "report": "tsx --env-file-if-exists=.dev.vars tools/report.ts",
     "daily": "tsx tools/daily.ts",
-    "state-key": "tsx tools/state-key.ts"
+    "state-key": "tsx tools/state-key.ts",
+    "set-webhook": "tsx --env-file-if-exists=.dev.vars tools/set-webhook.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
