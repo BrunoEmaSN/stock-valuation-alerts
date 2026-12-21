@@ -1,6 +1,10 @@
 {
   "v": 1,
-  "asOf": "2026-12-17",
+  "asOf": "2026-12-18",
+  "rate": {
+    "source": "treasury",
+    "date": "2026-12-18"
+  },
   "stocks": {
     "NVDA": {
       "entry": {
@@ -10,8 +14,8 @@
       },
       "evaluation": {
         "ticker": "NVDA",
-        "asOf": "2026-12-17",
-        "configVersion": "val1-4dfe6d2c",
+        "asOf": "2026-12-18",
+        "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
           "window": 120,
@@ -25,14 +29,14 @@
           "median": 52.24878777693117
         },
         "today": {
-          "priceDate": "2026-12-17",
-          "price": 137.77,
-          "marketCap": 3306480000000.0005,
-          "ev": 3309762000000.0005,
-          "pe": 14.613824102679699,
-          "evEbitda": 13.60474350542585,
-          "fcfYield": 0.0449792528610486,
-          "pb": 12.399330998327498,
+          "priceDate": "2026-12-18",
+          "price": 141.22,
+          "marketCap": 3389280000000,
+          "ev": 3392562000000,
+          "pe": 14.979779631127435,
+          "evEbitda": 13.945092074975337,
+          "fcfYield": 0.04388041117877543,
+          "pb": 12.709831774579436,
           "basis": "ttm",
           "periodEnd": "2026-10-25"
         },
@@ -42,10 +46,89 @@
             "change": 0.6027399397712556
           }
         ],
-        "impliedGrowth": 0.033417646372731216,
+        "impliedGrowth": 0.03440967800196892,
+        "intrinsic": {
+          "ok": true,
+          "value": {
+            "fcf0": 146998000000,
+            "maintenanceCapex": 4190000000,
+            "expansionCapex": 5950000000,
+            "years": [
+              {
+                "end": "2022-01-30",
+                "nopat": 9850098782.81863,
+                "reinvestment": 2486000000,
+                "investedCapital": 19225000000,
+                "reinvestmentRate": 0.25238325572290604,
+                "roic": 0.5123588443598768,
+                "growth": 0.1293107932379714
+              },
+              {
+                "end": "2023-01-29",
+                "nopat": 3336960000,
+                "reinvestment": 2621000000,
+                "investedCapital": 24225000000,
+                "reinvestmentRate": 0.7854454353663214,
+                "roic": 0.1377486068111455,
+                "growth": 0.1081940144478844
+              },
+              {
+                "end": "2024-01-28",
+                "nopat": 29015515997.397835,
+                "reinvestment": 4383000000,
+                "investedCapital": 35330000000,
+                "reinvestmentRate": 0.15105711028516866,
+                "roic": 0.8212713274100717,
+                "growth": 0.12405887347863007
+              },
+              {
+                "end": "2025-01-26",
+                "nopat": 70648306952.60991,
+                "reinvestment": 16866000000,
+                "investedCapital": 54976000000,
+                "reinvestmentRate": 0.23873183558826858,
+                "roic": 1.2850754320541675,
+                "growth": 0.30678841676367874
+              },
+              {
+                "end": "2026-01-25",
+                "nopat": 110676393983.73982,
+                "reinvestment": 28361000000,
+                "investedCapital": 168705000000,
+                "reinvestmentRate": 0.2562515725274415,
+                "roic": 0.6560350551776167,
+                "growth": 0.16811001452239116
+              }
+            ],
+            "growthRaw": 0.1293107932379714,
+            "growth": 0.1293107932379714,
+            "medianReinvestmentRate": 0.25238325572290604,
+            "medianRoic": 0.6560350551776167,
+            "discountRate": 0.07980000000000001,
+            "terminalGrowth": 0.025,
+            "equityValue": 6201503108838.542,
+            "perUnit": 258.3959628682726,
+            "margin": 0.45347443345315575,
+            "sensitivity": {
+              "growth": 0.0993107932379714,
+              "perUnit": 204.70807228456246,
+              "margin": 0.31013956399485987
+            },
+            "flags": [
+              {
+                "kind": "tax_fallback",
+                "years": 1
+              }
+            ]
+          }
+        },
         "verdict": "barata",
         "percentile": 0,
-        "current": 14.613824102679699
+        "current": 14.979779631127435
+      },
+      "sources": {
+        "facts": "sec",
+        "prices": "tiingo"
       }
     },
     "AAPL": {
@@ -56,8 +139,8 @@
       },
       "evaluation": {
         "ticker": "AAPL",
-        "asOf": "2026-12-17",
-        "configVersion": "val1-4dfe6d2c",
+        "asOf": "2026-12-18",
+        "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
           "window": 120,
@@ -71,22 +154,106 @@
           "median": 27.647090504510498
         },
         "today": {
-          "priceDate": "2026-12-17",
-          "price": 328.73,
-          "marketCap": 4777164188860,
-          "ev": 4800553188860,
-          "pe": 36.14272130781161,
-          "evEbitda": 27.99384899560314,
-          "fcfYield": 0.028480494833581962,
-          "pb": 42.61786363876424,
+          "priceDate": "2026-12-18",
+          "price": 337.76,
+          "marketCap": 4908389792320,
+          "ev": 4931778792320,
+          "pe": 37.13553843253263,
+          "evEbitda": 28.75907533163057,
+          "fcfYield": 0.027719069950981168,
+          "pb": 43.78854872579019,
           "basis": "ttm",
           "periodEnd": "2026-09-26"
         },
         "flags": [],
-        "impliedGrowth": 0.04999560557999518,
+        "impliedGrowth": 0.05067623202856684,
+        "intrinsic": {
+          "ok": true,
+          "value": {
+            "fcf0": 122267000000,
+            "maintenanceCapex": 9041000000,
+            "expansionCapex": 0,
+            "years": [
+              {
+                "end": "2022-09-24",
+                "nopat": 100082877097.97401,
+                "reinvestment": -9199000000,
+                "investedCapital": 157553000000,
+                "reinvestmentRate": -0.09191382448962607,
+                "roic": 0.6352330777451017,
+                "growth": -0.05838670161786827
+              },
+              {
+                "end": "2023-09-30",
+                "nopat": 97476836665.61159,
+                "reinvestment": 4635000000,
+                "investedCapital": 153462000000,
+                "reinvestmentRate": 0.04754975806098518,
+                "roic": 0.635185496511264,
+                "growth": 0.03020291668295735
+              },
+              {
+                "end": "2024-09-28",
+                "nopat": 93531805288.09167,
+                "reinvestment": -3184000000,
+                "investedCapital": 139885000000,
+                "reinvestmentRate": -0.03404189612498992,
+                "roic": 0.6686335581948863,
+                "growth": -0.022761554133752727
+              },
+              {
+                "end": "2025-09-27",
+                "nopat": 112280891892.50276,
+                "reinvestment": 5397000000,
+                "investedCapital": 166117000000,
+                "reinvestmentRate": 0.04806694985258101,
+                "roic": 0.6759145174335123,
+                "growth": 0.03248914921410813
+              },
+              {
+                "end": "2026-09-26",
+                "nopat": 131200518880.66216,
+                "reinvestment": -3654000000,
+                "investedCapital": 184699000000,
+                "reinvestmentRate": -0.027850499610627445,
+                "roic": 0.7103477489356312,
+                "growth": -0.01978353970514188
+              }
+            ],
+            "growthRaw": -0.01978353970514188,
+            "growth": 0,
+            "medianReinvestmentRate": -0.027850499610627445,
+            "medianRoic": 0.6686335581948863,
+            "discountRate": 0.07980000000000001,
+            "terminalGrowth": 0.025,
+            "equityValue": 1882416115665.3003,
+            "perUnit": 129.53430638738905,
+            "margin": -1.6074945658788269,
+            "sensitivity": {
+              "growth": 0,
+              "perUnit": 129.53430638738905,
+              "margin": -1.6074945658788269
+            },
+            "flags": [
+              {
+                "kind": "no_acquisitions",
+                "years": 4
+              },
+              {
+                "kind": "growth_clamped",
+                "raw": -0.01978353970514188,
+                "to": 0
+              }
+            ]
+          }
+        },
         "verdict": "cara",
-        "percentile": 0.8833333333333333,
-        "current": 36.14272130781161
+        "percentile": 0.9,
+        "current": 37.13553843253263
+      },
+      "sources": {
+        "facts": "sec",
+        "prices": "tiingo"
       }
     },
     "MSFT": {
@@ -97,8 +264,8 @@
       },
       "evaluation": {
         "ticker": "MSFT",
-        "asOf": "2026-12-17",
-        "configVersion": "val1-4dfe6d2c",
+        "asOf": "2026-12-18",
+        "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
           "window": 120,
@@ -112,22 +279,101 @@
           "median": 32.53223108003233
         },
         "today": {
-          "priceDate": "2026-12-17",
-          "price": 439.2,
-          "marketCap": 3261584647238.4,
-          "ev": 3232556647238.4,
-          "pe": 22.86729145303896,
-          "evEbitda": null,
-          "fcfYield": 0.0183827821395854,
-          "pb": 6.932034556700084,
+          "priceDate": "2026-12-18",
+          "price": 452.15,
+          "marketCap": 3357753866686.8,
+          "ev": 3328725866686.8,
+          "pe": 23.54154332989883,
+          "evEbitda": 16.52046923528495,
+          "fcfYield": 0.017856282020802625,
+          "pb": 7.136428562868723,
           "basis": "ttm",
           "periodEnd": "2026-09-30"
         },
         "flags": [],
-        "impliedGrowth": 0.06040677330695748,
+        "impliedGrowth": 0.060857037553688154,
+        "intrinsic": {
+          "ok": true,
+          "value": {
+            "fcf0": 145022000000,
+            "maintenanceCapex": 38300000000,
+            "expansionCapex": 97621000000,
+            "years": [
+              {
+                "end": "2022-06-30",
+                "nopat": 72448667566.53447,
+                "reinvestment": 16300000000,
+                "investedCapital": 136986000000,
+                "reinvestmentRate": 0.22498688447279747,
+                "roic": 0.5288764367638625,
+                "growth": 0.11899026177857591
+              },
+              {
+                "end": "2023-06-30",
+                "nopat": 71722551566.99623,
+                "reinvestment": 22673000000,
+                "investedCapital": 189630000000,
+                "reinvestmentRate": 0.31612093413633074,
+                "roic": 0.37822365431100685,
+                "growth": 0.11956441491325212
+              },
+              {
+                "end": "2024-06-30",
+                "nopat": 89481912364.19975,
+                "reinvestment": 31639000000,
+                "investedCapital": 278376000000,
+                "reinvestmentRate": 0.35357983713207103,
+                "roic": 0.3214426256724709,
+                "growth": 0.11365563123257753
+              },
+              {
+                "end": "2025-06-30",
+                "nopat": 105868971147.07953,
+                "reinvestment": 52254000000,
+                "investedCapital": 339744000000,
+                "reinvestmentRate": 0.4935723794595643,
+                "roic": 0.3116139538802143,
+                "growth": 0.1538040406894603
+              },
+              {
+                "end": "2026-06-30",
+                "nopat": 125126818572.44446,
+                "reinvestment": 89578000000,
+                "investedCapital": 443305000000,
+                "reinvestmentRate": 0.7158976870185282,
+                "roic": 0.2822589832563234,
+                "growth": 0.20206855325340342
+              }
+            ],
+            "growthRaw": 0.11956441491325212,
+            "growth": 0.11956441491325212,
+            "medianReinvestmentRate": 0.35357983713207103,
+            "medianRoic": 0.3214426256724709,
+            "discountRate": 0.07980000000000001,
+            "terminalGrowth": 0.025,
+            "equityValue": 5673266635729.409,
+            "perUnit": 763.9534079000802,
+            "margin": 0.40814453430759734,
+            "sensitivity": {
+              "growth": 0.08956441491325212,
+              "perUnit": 604.940052430877,
+              "margin": 0.2525705676403952
+            },
+            "flags": [
+              {
+                "kind": "no_acquisitions",
+                "years": 5
+              }
+            ]
+          }
+        },
         "verdict": "barata",
-        "percentile": 0.008333333333333333,
-        "current": 22.86729145303896
+        "percentile": 0.016666666666666666,
+        "current": 23.54154332989883
+      },
+      "sources": {
+        "facts": "sec",
+        "prices": "tiingo"
       }
     }
   }
