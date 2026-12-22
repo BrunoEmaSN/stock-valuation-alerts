@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.24 (2026-12-21); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.25 (2026-12-22); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -318,7 +318,7 @@ la cartera separados por coma, p. ej. `KO,YPF`) y `STATE_KEY` (clave de la parte
 En Cloudflare (Worker del botón): `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `STATE_KEY` (y,
 opcional, `TELEGRAM_ALLOWED_USER_ID`). La URL de la rama `estado` es una variable pública en `wrangler.toml`.
 
-## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado]**
+## 6. Avisos (Telegram) **[DECIDIDA 2026-12-17: solo novedades + mensaje mensual garantizado; 2026-12-22: + testigo diario silencioso]**
 
 Reemplaza la decisión anterior (cambios + resumen de los lunes).
 
@@ -341,6 +341,11 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      regla literal, un mensual el 2 de febrero bloquearía el de marzo (28 días) y pasarían ~60 días. La corrida a mano no
      consume el control del mes.
    - Si ese día también hay novedades, sale **un solo mensaje**: el resumen, con las novedades arriba.
+   - **Testigo diario [DECIDIDA 2026-12-22]:** si una corrida programada evaluó y no hay ningún otro mensaje, llega uno
+     corto y **silencioso**: "✅ Sin novedades — cierre del …", cuántas acciones se evaluaron y cuáles no respondieron. Así,
+     un día hábil sin ningún mensaje significa que la corrida falló o no se ejecutó (antes, los dos casos se veían igual).
+     **No** cuenta para los 30 días del mensual: si contara, el resumen mensual no saldría nunca. Un cambio que se guarda
+     sin avisar (punto 1) no es una novedad. Si no respondió ninguna fuente, no sale (vale el punto 3).
 3. **Errores:** si una corrida no puede evaluar (la SEC o Yahoo caídos), no manda novedades falsas. Si falla 3 días
    hábiles seguidos, manda un único aviso de problema.
    - **[DECIDIDA 2026-12-17]** Una acción cuyas fuentes no respondieron **no** pasa a "sin datos" (eso dispararía un
@@ -521,8 +526,8 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
 4. Una acción con datos fallidos no borra ni pisa las demás, y un día con fallas se reintenta sin repetir avisos.
 5. Costo cero verificado contra los límites vigentes al momento de implementar.
 6. Ningún token, email ni ticker de la cartera aparece en el repo, en la rama `estado` ni en los registros de Actions.
-7. Con datos sin cambios, durante 30 días seguidos sale exactamente un mensaje (el mensual), y ninguno se repite por el
-   segundo disparo del día.
+7. Con datos sin cambios sale exactamente un mensaje por día hábil (el testigo silencioso o, cuando toca, el mensual), y
+   ninguno se repite por el segundo disparo del día.
 8. El botón "Ver detalle" solo responde al chat configurado y con el `secret_token` correcto, y pasadas las 5 h no
    muestra el detalle (tests con la hora como parámetro: justo antes y justo después del vencimiento).
 
@@ -553,6 +558,7 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-22 · v0.25 · §6.2: testigo diario silencioso cuando no hay novedades. Motivo: el 22/12 la corrida no se ejecutó y desde Telegram se veía igual que un día sin cambios. No cuenta para el mensual. Decisión de Bruno.
 - 2026-12-21 · v0.24 · §12 punto 3 activado: el cron de GitHub no llegó en hora ninguno de los días hábiles (18/12: llegó 5 h tarde; 21/12: a las 10 todavía no). El Worker lanza el workflow `diario` a las 08:17 y 08:47 con `programada=true`; el cron de GitHub queda como segundo respaldo.
 - 2026-12-18 · v0.23 · Equipo directivo en el informe: formulario 4 (compras y ventas en el mercado, 12 meses, planes 10b5-1 aparte), 8-K ítem 5.02 y trayectoria del CEO y CFO con Groq (con fuentes, sin noticias ni afirmaciones negativas).
 - 2026-12-18 · v0.22 · §3.4.4 como el curso: reinversión con adquisiciones (0 + alerta si no se informan) y capital invertido que resta solo los valores negociables corrientes; los dos como parámetros. Decidido por Bruno antes de mirar los valores. Informe v3.

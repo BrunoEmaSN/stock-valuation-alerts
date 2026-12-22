@@ -24,7 +24,7 @@ export interface PublicState {
 }
 
 export interface PrivateState {
-  /** fecha local del último mensaje que no fue el mensual garantizado */
+  /** fecha local del último mensaje que no fue el mensual garantizado ni el diario "sin novedades" */
   lastOtherMessageDay?: string;
   /** fecha local del último mensaje de cualquier tipo */
   lastMessageDay?: string;
@@ -64,7 +64,7 @@ export function shouldRun(state: PublicState | null, clock: RunClock, mode: RunM
 /** Resultado de una acción: su evaluación, o que ninguna fuente respondió hoy (no es "sin datos": no se avisa). */
 export type TickerResult = { ticker: string; ok: true; evaluation: Evaluation } | { ticker: string; ok: false };
 
-export type MessageKind = 'news' | 'summary' | 'monthly' | 'left_cheap' | 'problem' | 'config_error';
+export type MessageKind = 'quiet' | 'news' | 'summary' | 'monthly' | 'left_cheap' | 'problem' | 'config_error';
 
 export interface OutChunk {
   text: string;
@@ -163,6 +163,13 @@ function message(kind: MessageKind, blocks: string[], cfg: AlertsConfig, buttonR
 const header = (text: string, clock: RunClock): string =>
   `${text} — cierre del ${dmy(clock.asOf)}${clock.late ? '\n⏰ Sale atrasado (después de las 9).' : ''}`;
 
+/** Testigo diario (spec §6.2): la corrida terminó y no hay nada que avisar. Nombra las que no respondieron. */
+function quietText(evaluated: number, failed: readonly Row[], clock: RunClock): string {
+  const lines = [header('✅ Sin novedades', clock), `${evaluated} de ${evaluated + failed.length} acciones evaluadas.`];
+  if (failed.length) lines.push(`Sin actualizar hoy (no respondieron las fuentes): ${sortRows([...failed]).map((r) => `<b>${esc(r.p.entry.ticker)}</b>`).join(', ')}.`);
+  return lines.join('\n');
+}
+
 /** Encabezado del resumen: las baratas (o "nada nuevo") y la más cerca de entrar en "barata" (spec §6.2). */
 function summaryIntro(rows: readonly Row[], cfg: { cheap: number }): string {
   const cheap = rows.filter((r) => r.ev?.verdict === 'barata').map((r) => `<b>${esc(r.p.entry.ticker)}</b>`);
@@ -192,7 +199,7 @@ export function decide(input: RunInput, cfg: DecideConfig): RunOutput {
   const finish = (evaluated: boolean): RunOutput => {
     if (messages.length) {
       priv.lastMessageDay = clock.runDate;
-      if (messages.some((m) => m.kind !== 'monthly')) priv.lastOtherMessageDay = clock.runDate;
+      if (messages.some((m) => m.kind !== 'monthly' && m.kind !== 'quiet')) priv.lastOtherMessageDay = clock.runDate;
     }
     return { messages, state: { public: pub, private: priv }, evaluated };
   };
@@ -260,6 +267,9 @@ export function decide(input: RunInput, cfg: DecideConfig): RunOutput {
     const lines = sortRows(leftCheap).map((r) => `<b>${esc(r.p.entry.ticker)}</b> (ahora ${VERDICT_LABEL[(r.ev as Evaluation).verdict]})`);
     messages.push(message('left_cheap', [`🔕 Salió de "barata": ${lines.join(', ')}.`], a, [], true));
   }
+
+  // Ningún otro mensaje: el testigo diario, silencioso. Si un día hábil no llega nada, la corrida falló.
+  if (!messages.length) messages.push(message('quiet', [quietText(rows.length, failed, clock)], a, [], true));
 
   // Estado: solo las acciones de la lista; las que no respondieron conservan su categoría (se comparan mañana).
   const verdicts: Record<string, Verdict> = {};
