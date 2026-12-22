@@ -7,6 +7,7 @@ import { safeEqual, isAuthorized } from './app/auth';
 import { handleUpdate } from './app/button';
 import { handleCommand } from './app/command';
 import { informeCss, serveInforme } from './app/informe-page';
+import { runCron } from './app/cron';
 import { expireButtons } from './app/expire';
 import { ALERTS_CONFIG } from './core/config';
 import { ProviderError } from './ports/errors';
@@ -25,7 +26,7 @@ export interface Env {
   STATE_BASE_URL: string;
   /** "dueño/repo" de GitHub (variable pública en wrangler.toml): informes y workflow `informe` */
   GITHUB_REPO: string;
-  /** token de grano fino con permiso SOLO de Actions en este repo, para lanzar el workflow `informe` (opcional) */
+  /** token de grano fino con permiso SOLO de Actions en este repo, para lanzar los workflows `informe` y `diario` (opcional) */
   GITHUB_DISPATCH_TOKEN?: string;
   /** Bearer token de los endpoints de diagnóstico */
   PROBE_TOKEN: string;
@@ -41,8 +42,8 @@ const loadFichas = async (env: Env) => {
 
 /**
  * Worker: no evalúa nada (eso lo hace GitHub Actions). Atiende el webhook de Telegram (botón "Ver detalle", spec §6.6, y
- * comando `/informe`, §6.7), sirve la página del informe (`/informe`, datos públicos) y, con un cron, quita los botones
- * vencidos. `/health` (con Bearer) confirma que está vivo.
+ * comando `/informe`, §6.7), sirve la página del informe (`/informe`, datos públicos) y, con crons, quita los botones
+ * vencidos y lanza la corrida diaria en hora (respaldo del cron de GitHub, §12.3). `/health` (con Bearer) confirma que está vivo.
  */
 export default {
   async fetch(request, env): Promise<Response> {
@@ -92,24 +93,40 @@ export default {
 
   async scheduled(event, env, ctx): Promise<void> {
     ctx.waitUntil(
-      expireButtons({
-        now: event.scheduledTime,
-        chatId: env.TELEGRAM_CHAT_ID,
-        ttlHours: ALERTS_CONFIG.buttonTtlHours,
-        keepHours: ALERTS_CONFIG.buttonStateKeepHours,
-        notifier: new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID),
-        loadPrivate: async () => {
-          let blob: string;
-          try {
-            blob = await getText('github', `${env.STATE_BASE_URL}/private.enc`, { timeoutMs: 5000 });
-          } catch (e) {
-            // todavía no hay estado: no hay botones que quitar
-            if (e instanceof ProviderError && e.status === 404) return {};
-            throw e;
-          }
-          return privateStateSchema.parse(await decryptJson(blob, env.STATE_KEY));
+      runCron(event.cron, {
+        dispatchDiario: async () => {
+          if (!env.GITHUB_DISPATCH_TOKEN) throw new Error('falta GITHUB_DISPATCH_TOKEN');
+          await new GithubWorkflow({ repo: env.GITHUB_REPO, token: env.GITHUB_DISPATCH_TOKEN }).dispatchDiario();
+          console.log('corrida diaria pedida a GitHub');
         },
-      }).then((r) => console.log(`vencimiento de botones: ${r.cleared} de ${r.due} (${r.failed} rechazados)`)),
+        expireButtons: () =>
+          expireButtons({
+            now: event.scheduledTime,
+            chatId: env.TELEGRAM_CHAT_ID,
+            ttlHours: ALERTS_CONFIG.buttonTtlHours,
+            keepHours: ALERTS_CONFIG.buttonStateKeepHours,
+            notifier: new TelegramNotifier(env.TELEGRAM_TOKEN, env.TELEGRAM_CHAT_ID),
+            loadPrivate: async () => {
+              let blob: string;
+              try {
+                blob = await getText('github', `${env.STATE_BASE_URL}/private.enc`, { timeoutMs: 5000 });
+              } catch (e) {
+                // todavía no hay estado: no hay botones que quitar
+                if (e instanceof ProviderError && e.status === 404) return {};
+                throw e;
+              }
+              return privateStateSchema.parse(await decryptJson(blob, env.STATE_KEY));
+            },
+          }).then((r) => console.log(`vencimiento de botones: ${r.cleared} de ${r.due} (${r.failed} rechazados)`)),
+      })
+        .then((job) => {
+          if (job === 'desconocido') console.error(`cron sin tarea: ${event.cron}`);
+        })
+        .catch((e: unknown) => {
+          // sin detalles que puedan traer el token
+          console.error(`cron ${event.cron}: ${e instanceof ProviderError ? `${e.provider} ${e.kind} ${e.status ?? ''}` : e instanceof Error ? e.message : 'error'}`);
+          throw e;
+        }),
     );
   },
 } satisfies ExportedHandler<Env>;

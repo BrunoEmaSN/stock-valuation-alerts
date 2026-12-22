@@ -1,6 +1,6 @@
 # Spec: valuación de acciones ("¿está cara o barata?")
 
-> **Estado: v0.23 (2026-12-18); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
+> **Estado: v0.24 (2026-12-21); la v0.11 está implementada en la release v1.0.0.** Documento para iterar. Lo marcado **[ABIERTA]** está por decidir y lo marcado
 > **[DECIDIDA]**, ya decidido. Cada cambio de una decisión va en el historial del final, con fecha y motivo.
 > Referencia: un primer prototipo de todo esto quedó en la rama `feature/validacion-simbolos-funding` (commit `30576fb`).
 
@@ -374,7 +374,7 @@ Reemplaza la decisión anterior (cambios + resumen de los lunes).
      - Al enviar, el workflow guarda en la rama `estado` el `message_id` y la hora de envío, **en la parte privada cifrada**
        (§5: las horas de envío delatarían la cartera).
      - **Cron del Worker** (1 de los 5 crons gratuitos de la cuenta), cada hora entre las 13 y las 15 de Argentina: a
-       los mensajes con 5 h o más que todavía tienen botones se los quita. Es el mismo cron del respaldo de §12.
+       los mensajes con 5 h o más que todavía tienen botones se los quita. El respaldo de §12 usa otro cron (2 de 5 en total).
      - **Respaldo al tocar:** si el cron falló y se toca un botón vencido, el Worker no muestra el detalle, responde
        "Venció (pasaron más de 5 h)" y quita los botones en ese momento. Así el vencimiento se cumple siempre.
      - **Verificado (2026-12-17, documentación de la Bot API):** no hay límite de tiempo para editar los botones de un
@@ -549,10 +549,11 @@ Lo que no se puede verificar desde la máquina del usuario se prueba primero, co
 |---|---|---|---|
 | 1 | Que Yahoo, Alpha Vantage, Tesoro, FRED y la SEC respondan desde las máquinas de GitHub. **Resultado 2026-12-17** (rama `prueba-fuentes`): Yahoo (con User-Agent de navegador), Tesoro, Alpha Vantage y **SEC** (`companyfacts` de KO, ~350 KB comprimido) sí; FRED no | Workflow de prueba en una rama aparte, a mano: solo imprime código HTTP y tamaño por fuente (nada de cifras, email ni cartera). La SEC usa el secreto `SEC_USER_AGENT` | Precios: la siguiente fuente de §4.1. SEC: no tiene sustituto (el Worker no puede: 10 ms de CPU); si bloquea a GitHub, se corre `report` desde la máquina del usuario y se replantea §5 |
 | 2 | Que el commit diario en la rama `estado` evite la desactivación a los 60 días | No se puede probar rápido (son 60 días). Se observa: GitHub manda un email de aviso antes de desactivar | **Respaldo con el Worker** (ya existe en el esqueleto): un cron de Cloudflare diario llama a la API de GitHub para reactivar el workflow (si estuviera desactivado) y dispararlo. Necesita un token de GitHub de permisos mínimos (solo Actions de este repo) guardado como secreto de Cloudflare. Se arma solo si el aviso llega o si el testigo mensual falla |
-| 3 | Que el aviso salga en hora | Mirar la hora de llegada durante la semana en sombra (§11.5) | Si GitHub atrasa seguido más allá de las 9: el mismo cron del Worker (punto 2) dispara el workflow en hora, en lugar del cron de GitHub |
+| 3 | Que el aviso salga en hora | Mirar la hora de llegada durante la semana en sombra (§11.5) | Si GitHub atrasa seguido más allá de las 9: el mismo cron del Worker (punto 2) dispara el workflow en hora, en lugar del cron de GitHub. **Activado el 2026-12-21** (v0.24): el Worker lanza `diario` a las 08:17 y 08:47 (`17,47 11 * * mon-fri`, en Cloudflare 1 = domingo) con la entrada `programada=true`, que corre como el cron (no como "Run workflow" a mano, que manda el resumen completo). El cron de GitHub queda como segundo respaldo: si llega tarde, ve el día ya procesado y no hace nada |
 | 4 | Que una fuente caída no rompa el día | Tests con fuentes simuladas que fallan (§9.4) | — |
 
 ## Historial
+- 2026-12-21 · v0.24 · §12 punto 3 activado: el cron de GitHub no llegó en hora ninguno de los días hábiles (18/12: llegó 5 h tarde; 21/12: a las 10 todavía no). El Worker lanza el workflow `diario` a las 08:17 y 08:47 con `programada=true`; el cron de GitHub queda como segundo respaldo.
 - 2026-12-18 · v0.23 · Equipo directivo en el informe: formulario 4 (compras y ventas en el mercado, 12 meses, planes 10b5-1 aparte), 8-K ítem 5.02 y trayectoria del CEO y CFO con Groq (con fuentes, sin noticias ni afirmaciones negativas).
 - 2026-12-18 · v0.22 · §3.4.4 como el curso: reinversión con adquisiciones (0 + alerta si no se informan) y capital invertido que resta solo los valores negociables corrientes; los dos como parámetros. Decidido por Bruno antes de mirar los valores. Informe v3.
 - 2026-12-18 · v0.21 · Informe: mediana en "¿Dónde fue el flujo libre?" y sección "Gestión del capital" (deuda neta, deuda neta / EBITDA, cobertura de intereses, pagos en acciones / ganancia, dilución), sin umbrales. Aviso cuando las adquisiciones no vienen en formato estándar. Informe v2. Quedan abiertas: adquisiciones en el crecimiento y definición de capital invertido.

@@ -97,3 +97,11 @@ export async function runDaily(d: DailyDeps): Promise<DailyOutcome> {
     priceSources,
   };
 }
+
+/**
+ * Modo de la corrida según el evento de GitHub: el cron (`schedule`) y el respaldo del Worker (`workflow_dispatch` con
+ * `programada=true`, spec §12.3) son programados; "Run workflow" a mano es `manual` (manda el resumen completo).
+ */
+export function runModeFromEnv(eventName: string | undefined, programada: string | undefined): RunMode {
+  return eventName === 'workflow_dispatch' && programada?.trim() !== 'true' ? 'manual' : 'scheduled';
+}
