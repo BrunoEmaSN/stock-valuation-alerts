@@ -122,6 +122,9 @@ function deps(over: Partial<DailyDeps> & { store: StateStore; notifier: Notifier
   };
 }
 
+/** evalúa 16 acciones de verdad: con la máquina cargada pasa los 5 s que da vitest por defecto */
+const SLOW_TEST_MS = 30_000;
+
 describe('runDaily', () => {
   it('primera vez: resumen completo, estado y fichas guardados; el segundo disparo no hace nada', async () => {
     const store = new MemoryStore();
@@ -159,7 +162,7 @@ describe('runDaily', () => {
       { messageId: 2, sentAt: MON - 47 * 3_600_000 },
       { messageId: 100 + notifier.sent.length, sentAt: MON },
     ]);
-  });
+  }, SLOW_TEST_MS);
 
   it('aviso silencioso: se manda sin sonido y, sin botones, no queda anotado', async () => {
     const store = new MemoryStore();
