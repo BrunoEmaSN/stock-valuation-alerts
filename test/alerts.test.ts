@@ -137,12 +137,13 @@ describe('qué cambio avisa (§6.1)', () => {
 describe('decide', () => {
   const ts = ['KO', 'YPF', 'MSFT'];
 
-  it('día sin cambios: ningún mensaje, el día queda procesado', () => {
+  it('día sin cambios: solo el testigo diario, silencioso y sin botones; el día queda procesado', () => {
     const out = run({ ts, verdicts: same(ts, 'normal'), prev: state(same(ts, 'normal')) });
-    expect(out.messages).toEqual([]);
+    expect(out.messages).toEqual([{ kind: 'quiet', silent: true, chunks: [{ text: '✅ Sin novedades — cierre del 11/12/2026\n3 de 3 acciones evaluadas.' }] }]);
     expect(out.evaluated).toBe(true);
     expect(out.state.public.lastProcessedDay).toBe('2026-12-14');
-    expect(out.state.private.lastMessageDay).toBe('2026-12-10');
+    // no cuenta para los 30 días del mensual: si contara, el resumen mensual no saldría nunca
+    expect(out.state.private).toEqual({ lastMessageDay: '2026-12-14', lastOtherMessageDay: '2026-12-10' });
   });
 
   it('una de tu cartera pasa a "cara": Revisar hoy, con sus números y el pie', () => {
@@ -164,7 +165,7 @@ describe('decide', () => {
     const cheap = run({ ts, verdicts: { ...same(ts, 'normal'), MSFT: 'barata' }, prev: state(same(ts, 'normal')) });
     expect(text(cheap.messages[0])).toContain('🟠 <b>Para mirar (1)</b>');
     const pricey = run({ ts, verdicts: { ...same(ts, 'normal'), MSFT: 'cara' }, prev: state(same(ts, 'normal')) });
-    expect(pricey.messages).toEqual([]);
+    expect(kinds(pricey.messages)).toEqual(['quiet']);
     expect(pricey.state.public.verdicts.MSFT).toBe('cara');
   });
 
@@ -215,7 +216,7 @@ describe('decide', () => {
       { state: out.state, mode: 'scheduled', clock: runClock(at('2026-12-15T11:17:00Z'), A), plan: planWatchlist(list(ts), [], A), results: ts.map((t) => ({ ticker: t, ok: true, evaluation: ev(t, 'normal') })) },
       CFG,
     );
-    expect(next.messages).toEqual([]);
+    expect(kinds(next.messages)).toEqual(['quiet']);
   });
 
   it('corrida a mano: siempre el resumen completo, con la más cerca de entrar en "barata"', () => {
@@ -234,6 +235,12 @@ describe('decide', () => {
     expect(text(out.messages[0])).toContain('Baratas frente a su historia: <b>YPF</b>.');
   });
 
+  it('el testigo diario también dice si sale atrasado', () => {
+    const out = run({ ts, verdicts: same(ts, 'normal'), prev: state(same(ts, 'normal')), now: at('2026-12-14T12:30:00Z') });
+    expect(kinds(out.messages)).toEqual(['quiet']);
+    expect(text(out.messages[0])).toContain('⏰ Sale atrasado');
+  });
+
   it('aviso atrasado', () => {
     const out = run({ ts, portfolio: ['KO'], verdicts: { ...same(ts, 'normal'), KO: 'cara' }, prev: state(same(ts, 'normal')), now: at('2026-12-14T12:30:00Z') });
     expect(text(out.messages[0])).toContain('⏰ Sale atrasado');
@@ -241,7 +248,8 @@ describe('decide', () => {
 
   it('acciones que no respondieron: conservan su categoría y no avisan; el resumen las nombra', () => {
     const out = run({ ts, portfolio: ['KO'], verdicts: { KO: null, YPF: 'normal', MSFT: 'normal' }, prev: state({ ...same(ts, 'normal'), KO: 'cara' }) });
-    expect(out.messages).toEqual([]);
+    expect(kinds(out.messages)).toEqual(['quiet']);
+    expect(text(out.messages[0])).toContain('2 de 3 acciones evaluadas.\nSin actualizar hoy (no respondieron las fuentes): <b>KO</b>.');
     expect(out.state.public.verdicts.KO).toBe('cara');
     const manual = run({ ts, portfolio: ['KO'], verdicts: { KO: null, YPF: 'normal', MSFT: 'normal' }, prev: state({ ...same(ts, 'normal'), KO: 'cara' }), mode: 'manual' });
     expect(text(manual.messages[0])).toContain('💼 <b>KO</b> — sin actualizar hoy (no respondieron las fuentes); sigue en "cara"');
@@ -250,7 +258,7 @@ describe('decide', () => {
   it('una acción que sale de la lista no queda en el estado', () => {
     const out = run({ ts, verdicts: same(ts, 'normal'), prev: state({ ...same(ts, 'normal'), VIEJA: 'barata' }) });
     expect(Object.keys(out.state.public.verdicts).sort()).toEqual(['KO', 'MSFT', 'YPF']);
-    expect(out.messages).toEqual([]);
+    expect(kinds(out.messages)).toEqual(['quiet']);
   });
 
   it('configuración rota: un aviso, no evalúa y el día queda procesado', () => {
@@ -300,7 +308,7 @@ describe('mensaje mensual garantizado (§6.2, criterio 7)', () => {
     const prev = (last: string) => state(same(ts, 'normal'), { lastMonthlyCheck: '2026-11' }, { lastOtherMessageDay: last, lastMessageDay: last });
     const dec1 = at('2026-12-01T11:17:00Z');
     expect(kinds(run({ ts, verdicts: same(ts, 'normal'), prev: prev('2026-10-31'), now: dec1 }).messages)).toEqual(['monthly']);
-    expect(run({ ts, verdicts: same(ts, 'normal'), prev: prev('2026-11-01'), now: dec1 }).messages).toEqual([]);
+    expect(run({ ts, verdicts: same(ts, 'normal'), prev: prev('2026-11-01'), now: dec1 }).messages.map((m) => m.kind)).toEqual(['quiet']);
     const done = run({ ts, verdicts: same(ts, 'normal'), prev: prev('2026-11-01'), now: dec1 });
     expect(done.state.public.lastMonthlyCheck).toBe('2026-12');
   });
@@ -313,10 +321,12 @@ describe('mensaje mensual garantizado (§6.2, criterio 7)', () => {
     expect(t.indexOf('Revisar hoy')).toBeLessThan(t.indexOf('Sin cambios'));
   });
 
-  it('90 días sin cambios, con dos disparos por día: un mensaje por mes y ninguno repetido', () => {
+  it('90 días sin cambios, con dos disparos por día: un mensaje por día hábil, un mensual por mes y ninguno repetido', () => {
     let s: RunState = state(same(ts, 'normal'), { lastMonthlyCheck: '2026-12', lastProcessedDay: '2026-12-30' }, { lastOtherMessageDay: '2026-12-30', lastMessageDay: '2026-12-30' });
     const sent: string[] = [];
+    const weekdays: string[] = [];
     for (let d = '2026-12-31'; d <= '2027-03-31'; d = addDays(d, 1)) {
+      if (isWeekday(d)) weekdays.push(d);
       for (const hhmm of ['11:17', '11:47']) {
         const clock = runClock(at(`${d}T${hhmm}:00Z`), A);
         if (!shouldRun(s.public, clock, 'scheduled')) continue;
@@ -325,7 +335,8 @@ describe('mensaje mensual garantizado (§6.2, criterio 7)', () => {
         s = out.state;
       }
     }
-    expect(sent).toEqual(['2027-02-01 monthly', '2027-03-01 monthly']);
+    expect(sent.filter((x) => x.endsWith('monthly'))).toEqual(['2027-02-01 monthly', '2027-03-01 monthly']);
+    expect(sent.map((x) => x.slice(0, 10))).toEqual(weekdays);
   });
 });
 
@@ -337,7 +348,7 @@ describe('privacidad: el estado público no delata la cartera', () => {
     const owned = run({ ts, portfolio: ['KO'], verdicts, prev });
     const none = run({ ts, verdicts, prev });
     expect(owned.messages).toHaveLength(1);
-    expect(none.messages).toHaveLength(0);
+    expect(kinds(none.messages)).toEqual(['quiet']);
     expect(owned.state.public).toEqual(none.state.public);
     expect(owned.state.private).not.toEqual(none.state.private);
   });
