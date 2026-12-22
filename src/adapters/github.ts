@@ -1,5 +1,5 @@
 /**
- * GitHub Actions: lanza el workflow `informe` (workflow_dispatch). Token de grano fino con permiso SOLO de Actions
+ * GitHub Actions: lanza los workflows `informe` y `diario` (workflow_dispatch). Token de grano fino con permiso SOLO de Actions
  * (lectura y escritura) en este repo. Nunca se loguea ni va en un error.
  */
 import { ProviderError } from '../ports/errors';
@@ -22,9 +22,18 @@ export class GithubWorkflow implements WorkflowPort {
     if (!opts.token.trim()) throw new ProviderError('github', 'unsupported', 'falta GITHUB_DISPATCH_TOKEN');
   }
 
-  async dispatchInforme(pedido: string): Promise<void> {
+  dispatchInforme(pedido: string): Promise<void> {
+    return this.dispatch('informe.yml', { pedido });
+  }
+
+  /** `programada: true`: el workflow corre como el cron (no manda el resumen completo de una corrida a mano) */
+  dispatchDiario(): Promise<void> {
+    return this.dispatch('diario.yml', { programada: 'true' });
+  }
+
+  private async dispatch(workflow: string, inputs: Record<string, string>): Promise<void> {
     const fetchFn: FetchFn = this.opts.fetchFn ?? ((u, i) => fetch(u, i));
-    const url = `https://api.github.com/repos/${this.opts.repo}/actions/workflows/informe.yml/dispatches`;
+    const url = `https://api.github.com/repos/${this.opts.repo}/actions/workflows/${workflow}/dispatches`;
     let res: Response;
     try {
       res = await fetchFn(url, {
@@ -37,7 +46,7 @@ export class GithubWorkflow implements WorkflowPort {
           // la API de GitHub rechaza pedidos sin User-Agent
           'user-agent': 'stock-valuation-alerts',
         },
-        body: JSON.stringify({ ref: this.opts.ref ?? 'main', inputs: { pedido } }),
+        body: JSON.stringify({ ref: this.opts.ref ?? 'main', inputs }),
         signal: AbortSignal.timeout(this.opts.timeoutMs ?? 8000),
       });
     } catch {

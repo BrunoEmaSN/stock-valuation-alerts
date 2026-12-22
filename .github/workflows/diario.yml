@@ -5,7 +5,14 @@ name: diario
 on:
   schedule:
     - cron: '17,47 11 * * 1-5'
+  # El Worker lo lanza a las 08:17 y 08:47 con programada=true (respaldo de §12.3: el cron de GitHub llega tarde o no llega) y
+  # corre como el cron. "Run workflow" a mano deja programada=false: manda el resumen completo.
   workflow_dispatch:
+    inputs:
+      programada:
+        description: 'Correr como la corrida programada (lo usa el Worker). A mano: dejar sin marcar.'
+        type: boolean
+        default: false
 permissions:
   contents: write # para subir la rama `estado`
 concurrency:
@@ -40,6 +47,7 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           PORTFOLIO: ${{ secrets.PORTFOLIO }}
           TIINGO_KEY: ${{ secrets.TIINGO_KEY }}
+          DAILY_PROGRAMADA: ${{ inputs.programada }}
         run: npm run daily --silent
       - name: Guardar el estado (un commit por corrida que cambió algo; reintenta si el informe subió algo)
         run: |

@@ -5,10 +5,13 @@ compatibility_date = "2025-09-01"
 [observability]
 enabled = true
 
-# Cron de vencimiento de los botones "Ver detalle" (spec §6.6): cada hora entre las 13 y las 15 de Argentina
-# (16-18 UTC), todos los días. Usa 1 de los 5 crons gratuitos de la cuenta.
+# Crons (UTC; los mismos textos que src/app/cron.ts, Cloudflare los compara carácter a carácter). Usan 2 de los 5
+# crons gratuitos de la cuenta.
+# - "17,47 11 * * mon-fri": 08:17 y 08:47 de Argentina de lunes a viernes, lanza el workflow `diario` (respaldo del cron
+#   de GitHub, spec §12.3; el segundo no hace nada si el primero terminó). En Cloudflare 1 = domingo: días con nombre.
+# - "0 16-18 * * *": vencimiento de los botones "Ver detalle" (spec §6.6), cada hora entre las 13 y las 15 de Argentina.
 [triggers]
-crons = ["0 16-18 * * *"]
+crons = ["17,47 11 * * mon-fri", "0 16-18 * * *"]
 
 # Rama `estado` del repo (público): de acá el Worker lee fichas.json y private.enc. No es un secreto.
 [vars]

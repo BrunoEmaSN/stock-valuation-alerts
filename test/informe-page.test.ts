@@ -305,7 +305,7 @@ describe('comando /informe (Worker)', () => {
   function deps(over: Partial<CommandDeps> = {}) {
     const n = new Recorder();
     const pedidos: string[] = [];
-    const workflow: WorkflowPort = { dispatchInforme: async (p) => void pedidos.push(p) };
+    const workflow: WorkflowPort = { dispatchInforme: async (p) => void pedidos.push(p), dispatchDiario: async () => undefined };
     return { n, pedidos, d: { chatId: '42', stateKey: KEY, notifier: n, workflow, ...over } as CommandDeps };
   }
 
@@ -346,7 +346,7 @@ describe('comando /informe (Worker)', () => {
   });
 
   it('GitHub no acepta: avisa sin detalles', async () => {
-    const { n, d } = deps({ workflow: { dispatchInforme: async () => Promise.reject(new ProviderError('github', 'http', 'HTTP 401', 401)) } });
+    const { n, d } = deps({ workflow: { dispatchInforme: async () => Promise.reject(new ProviderError('github', 'http', 'HTTP 401', 401)), dispatchDiario: async () => undefined } });
     expect(await handleCommand(msg('/informe MSFT'), d)).toBe('dispatch_failed');
     expect(n.sent[0]).toContain('No pude pedir el informe');
   });

@@ -2,7 +2,7 @@
  * Punto de entrada de la corrida diaria en GitHub Actions (spec §5). Los registros de Actions son PÚBLICOS: acá solo se
  * imprimen conteos; nunca tickers de la cartera, cifras, categorías, tokens ni el email de la SEC.
  * Variables: TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, SEC_USER_AGENT, STATE_KEY, STATE_DIR (obligatorias); PORTFOLIO, TIINGO_KEY
- * (opcionales); GITHUB_EVENT_NAME ("workflow_dispatch" = corrida a mano).
+ * (opcionales); GITHUB_EVENT_NAME y DAILY_PROGRAMADA (ver `runModeFromEnv`).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import { TiingoPrices } from '../src/adapters/prices/tiingo';
 import { YahooPrices, YahooTenYear } from '../src/adapters/prices/yahoo';
 import { TreasuryTenYear } from '../src/adapters/rates/treasury';
 import { FileStateStore } from '../src/adapters/state/files';
-import { runDaily } from '../src/app/daily';
+import { runDaily, runModeFromEnv } from '../src/app/daily';
 import { parseWatchlist } from '../src/app/watchlist-config';
 import { ALERTS_CONFIG, VALUATION_CONFIG } from '../src/core/config';
 import { parsePortfolio } from '../src/core/watchlist';
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const tiingo = tiingoKey ? [new TiingoPrices({ token: tiingoKey })] : [];
   const outcome = await runDaily({
     now: Date.now(),
-    mode: process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? 'manual' : 'scheduled',
+    mode: runModeFromEnv(process.env.GITHUB_EVENT_NAME, process.env.DAILY_PROGRAMADA),
     list,
     portfolio: parsePortfolio(process.env.PORTFOLIO),
     store: new FileStateStore(required('STATE_DIR'), required('STATE_KEY')),
