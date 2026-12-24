@@ -1,9 +1,9 @@
 {
   "v": 1,
-  "asOf": "2026-12-22",
+  "asOf": "2026-12-23",
   "rate": {
     "source": "treasury",
-    "date": "2026-12-22"
+    "date": "2026-12-23"
   },
   "stocks": {
     "NVDA": {
@@ -14,7 +14,7 @@
       },
       "evaluation": {
         "ticker": "NVDA",
-        "asOf": "2026-12-22",
+        "asOf": "2026-12-23",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
@@ -29,14 +29,14 @@
           "median": 52.24878777693117
         },
         "today": {
-          "priceDate": "2026-12-22",
-          "price": 134.93,
-          "marketCap": 3238320000000,
-          "ev": 3241602000000,
-          "pe": 14.312573754624166,
-          "evEbitda": 13.324572509043078,
-          "fcfYield": 0.04592597396180736,
-          "pb": 12.143730359325899,
+          "priceDate": "2026-12-23",
+          "price": 140.81,
+          "marketCap": 3379440000000,
+          "ev": 3382722000000,
+          "pe": 14.936289263978573,
+          "evEbitda": 13.904644853666557,
+          "fcfYield": 0.04400817886987193,
+          "pb": 12.672931682329207,
           "basis": "ttm",
           "periodEnd": "2026-10-25"
         },
@@ -46,7 +46,7 @@
             "change": 0.6027399397712556
           }
         ],
-        "impliedGrowth": 0.032769074381399935,
+        "impliedGrowth": 0.03476200844462119,
         "intrinsic": {
           "ok": true,
           "value": {
@@ -104,15 +104,15 @@
             "growth": 0.1293107932379714,
             "medianReinvestmentRate": 0.25238325572290604,
             "medianRoic": 0.6560350551776167,
-            "discountRate": 0.0802,
+            "discountRate": 0.08030000000000001,
             "terminalGrowth": 0.025,
-            "equityValue": 6150392660764.477,
-            "perUnit": 256.2663608651865,
-            "margin": 0.4734775194666212,
+            "equityValue": 6137733266521.978,
+            "perUnit": 255.7388861050824,
+            "margin": 0.4493993379554271,
             "sensitivity": {
               "growth": 0.0993107932379714,
-              "perUnit": 203.07081581469166,
-              "margin": 0.3355519873267867
+              "perUnit": 202.66526843363474,
+              "margin": 0.30520902230413494
             },
             "flags": [
               {
@@ -124,7 +124,7 @@
         },
         "verdict": "barata",
         "percentile": 0,
-        "current": 14.312573754624166
+        "current": 14.936289263978573
       },
       "sources": {
         "facts": "sec",
@@ -139,7 +139,7 @@
       },
       "evaluation": {
         "ticker": "AAPL",
-        "asOf": "2026-12-22",
+        "asOf": "2026-12-23",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
@@ -154,19 +154,19 @@
           "median": 27.647090504510498
         },
         "today": {
-          "priceDate": "2026-12-22",
-          "price": 341.54,
-          "marketCap": 4963321440280,
-          "ev": 4986710440280,
-          "pe": 37.551136298694914,
-          "evEbitda": 29.079402635083913,
-          "fcfYield": 0.02741228865328629,
-          "pb": 44.27860294826617,
+          "priceDate": "2026-12-23",
+          "price": 342.43,
+          "marketCap": 4976255082260,
+          "ev": 4999644082260,
+          "pe": 37.6489887063363,
+          "evEbitda": 29.15482361393933,
+          "fcfYield": 0.027341042159400166,
+          "pb": 44.393986085304164,
           "basis": "ttm",
           "periodEnd": "2026-09-26"
         },
         "flags": [],
-        "impliedGrowth": 0.05137928748731134,
+        "impliedGrowth": 0.051549539702301535,
         "intrinsic": {
           "ok": true,
           "value": {
@@ -224,15 +224,15 @@
             "growth": 0,
             "medianReinvestmentRate": -0.027850499610627445,
             "medianRoic": 0.6686335581948863,
-            "discountRate": 0.0802,
+            "discountRate": 0.08030000000000001,
             "terminalGrowth": 0.025,
-            "equityValue": 1869350801484.9067,
-            "perUnit": 128.6352456558077,
-            "margin": -1.6551043476363119,
+            "equityValue": 1866113775262.7866,
+            "perUnit": 128.41249684753373,
+            "margin": -1.6666407741185245,
             "sensitivity": {
               "growth": 0,
-              "perUnit": 128.6352456558077,
-              "margin": -1.6551043476363119
+              "perUnit": 128.41249684753373,
+              "margin": -1.6666407741185245
             },
             "flags": [
               {
@@ -249,7 +249,7 @@
         },
         "verdict": "cara",
         "percentile": 0.9083333333333333,
-        "current": 37.551136298694914
+        "current": 37.6489887063363
       },
       "sources": {
         "facts": "sec",
@@ -264,7 +264,7 @@
       },
       "evaluation": {
         "ticker": "MSFT",
-        "asOf": "2026-12-22",
+        "asOf": "2026-12-23",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
@@ -279,19 +279,19 @@
           "median": 32.53223108003233
         },
         "today": {
-          "priceDate": "2026-12-22",
-          "price": 458.91,
-          "marketCap": 3407954941858.3203,
-          "ev": 3378926941858.3203,
-          "pe": 23.893508016197885,
-          "evEbitda": 16.769617212968917,
-          "fcfYield": 0.01759324903729687,
-          "pb": 7.243123812420847,
+          "priceDate": "2026-12-23",
+          "price": 460.21,
+          "marketCap": 3417608994775.92,
+          "ev": 3388580994775.92,
+          "pe": 23.961193532793853,
+          "evEbitda": 16.817530285600448,
+          "fcfYield": 0.017543551673596634,
+          "pb": 7.263642129642409,
           "basis": "ttm",
           "periodEnd": "2026-09-30"
         },
         "flags": [],
-        "impliedGrowth": 0.06152433796306412,
+        "impliedGrowth": 0.06167445926337521,
         "intrinsic": {
           "ok": true,
           "value": {
@@ -349,15 +349,15 @@
             "growth": 0.11956441491325212,
             "medianReinvestmentRate": 0.35357983713207103,
             "medianRoic": 0.3214426256724709,
-            "discountRate": 0.0802,
+            "discountRate": 0.08030000000000001,
             "terminalGrowth": 0.025,
-            "equityValue": 5626939440789.561,
-            "perUnit": 757.7150586869732,
-            "margin": 0.39435016535736467,
+            "equityValue": 5615464619616.694,
+            "perUnit": 756.169876818586,
+            "margin": 0.39139337057933377,
             "sensitivity": {
               "growth": 0.08956441491325212,
-              "perUnit": 600.1538006893879,
-              "margin": 0.2353460071853969
+              "perUnit": 598.9682280000449,
+              "margin": 0.23166208408642752
             },
             "flags": [
               {
@@ -369,7 +369,7 @@
         },
         "verdict": "barata",
         "percentile": 0.03333333333333333,
-        "current": 23.893508016197885
+        "current": 23.961193532793853
       },
       "sources": {
         "facts": "sec",
