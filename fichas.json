@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "asOf": "2026-12-24",
+  "asOf": "2026-12-25",
   "rate": {
     "source": "treasury",
     "date": "2026-12-24"
@@ -14,7 +14,7 @@
       },
       "evaluation": {
         "ticker": "NVDA",
-        "asOf": "2026-12-24",
+        "asOf": "2026-12-25",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
@@ -139,7 +139,7 @@
       },
       "evaluation": {
         "ticker": "AAPL",
-        "asOf": "2026-12-24",
+        "asOf": "2026-12-25",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
@@ -264,7 +264,7 @@
       },
       "evaluation": {
         "ticker": "MSFT",
-        "asOf": "2026-12-24",
+        "asOf": "2026-12-25",
         "configVersion": "val1-19c64036",
         "primary": "pe",
         "history": {
